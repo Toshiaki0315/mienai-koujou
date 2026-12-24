@@ -29,6 +29,12 @@ export function calmGame(seed = 1, trust = 55): GameState {
   return state;
 }
 
+/** 今朝できる操作の数を増やす。いくつかの場を、同じ朝に置いて確かめるため */
+export const withLimit = (state: GameState, morningLimit: number): GameState => ({
+  ...state,
+  morningLimit,
+});
+
 /** owner が、1枚目のカードで止まったところから始める */
 export function addOpenBlock(
   state: GameState,
@@ -100,10 +106,11 @@ export const CROWDED: Record<string, Record<number, Morning>> = {
     6: { type: 'place', tool: 'chat' },
     8: { type: 'remove', tool: 'andon', from: 'itdesk' },
   },
-  '1朝に2つずつと、ふりかえり': {
-    1: [STANDUP, RETRO],
-    2: [{ type: 'place', tool: 'kanban', spot: 'tea' }, { type: 'place', tool: 'evening' }],
-    3: [RETRO, { type: 'place', tool: 'chat' }],
+  'ふりかえりで、変えられる数を増やす': {
+    1: RETRO,
+    2: [STANDUP, { type: 'place', tool: 'kanban', spot: 'tea' }],
+    3: [RETRO, { type: 'place', tool: 'evening' }],
+    4: [{ type: 'place', tool: 'chat' }, RETRO],
     5: [
       { type: 'remove', tool: 'chat' },
       { type: 'remove', tool: 'evening' },

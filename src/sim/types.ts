@@ -158,6 +158,8 @@ export interface TickLog {
   >;
   /** この時間に、解ける人がまだ知らない詰まり */
   hidden: HiddenBlock[];
+  /** この時間が終わったときに、全員に残っている仕事の時間。答え合わせで初めて見せる */
+  workLeft: number;
   events: SimEvent[];
 }
 

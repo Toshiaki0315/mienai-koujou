@@ -3,8 +3,10 @@
 import { BALANCE, MEMBERS } from '../sim/balance';
 import type { MemberId } from '../sim/types';
 import { barList, type BarRow } from './bars';
+import { burndownChart } from './burndown';
 import { button, el, setText } from './dom';
 import { MEMBER_COLOR } from './floor';
+import { HINTS, isInUse, situationsOf, TOOL_GUIDE } from './hints';
 import {
   CAUSES,
   drawAt,
@@ -27,7 +29,7 @@ import {
   reasonSentence,
   sinceLabel,
 } from './review-words';
-import { MEMBER_NAME, san, weekdayOf } from './words';
+import { MEMBER_NAME, san, TOOL_NAME, weekdayOf } from './words';
 
 /** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
 const MAX_FRAME_SECONDS = 0.1;
@@ -56,7 +58,12 @@ export function reviewScreen(
 
   const next = button(nextLabel, onNext);
   next.className = 'primary';
-  after.append(totals(review, before), troubleList(review.troubles, week));
+  after.append(
+    burndownChart(review.burndown),
+    totals(review, before),
+    troubleList(review.troubles, week),
+    hintList(review),
+  );
   // 10日目のあとには来週がないので、問いかけは結果の画面にゆずる
   if (week === 1) after.append(el('p', 'question', '来週、何を見えるようにしますか？'));
   after.append(next);
@@ -235,6 +242,43 @@ function totals(review: WeekReview, before: WeekReview | null): HTMLElement {
     ),
   );
   return node;
+}
+
+/** その週に起きたことに合う場と、場ごとの使いどころ */
+function hintList(review: WeekReview): HTMLElement {
+  const section = el('section', 'hints');
+  section.append(
+    el('h2', '', 'こういうときには、この場'),
+    el('p', 'note', '場は、増やすほどよいわけではありません。いまの場のまま見守るのも、1つの手です'),
+  );
+  const list = el('ul');
+  for (const situation of situationsOf(review)) {
+    const { when, hints } = HINTS[situation];
+    const item = el('li');
+    const options = el('ul');
+    for (const { tool, title, text } of hints) {
+      const option = el('li');
+      const name = el('b', '', title);
+      if (tool && isInUse(review.tools, tool)) name.append(el('small', '', 'いまある場'));
+      option.append(name, el('span', '', text));
+      options.append(option);
+    }
+    item.append(el('p', 'situation', when), options);
+    list.append(item);
+  }
+  if (list.childElementCount) section.append(list);
+
+  const guide = el('details', 'tool-guide');
+  guide.append(el('summary', '', `${TOOL_GUIDE.length}つの場の使いどころを見る`));
+  const tools = el('dl');
+  for (const { tool, good, careful } of TOOL_GUIDE) {
+    const said = el('dd');
+    said.append(el('p', '', good), el('p', 'note', `気をつけること：${careful}`));
+    tools.append(el('dt', '', TOOL_NAME[tool]), said);
+  }
+  guide.append(tools);
+  section.append(guide);
+  return section;
 }
 
 function troubleList(troubles: readonly Trouble[], week: Week): HTMLElement {

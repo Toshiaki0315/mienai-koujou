@@ -20,7 +20,7 @@ import { publicDay, publicMorning, toolsAfter } from '../../src/screen/public-da
 import { helpAround, writeScript } from '../../src/screen/script';
 import { momentLabel, san } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { CROWDED, playActions, STANDUP } from './helpers';
+import { CROWDED, playActions, STANDUP, withLimit } from './helpers';
 
 const NONE: MorningAction = { type: 'none' };
 const TOOLS: ToolId[] = ['kanban', 'andon', 'standup', 'evening', 'chat', 'progress', 'retro'];
@@ -42,7 +42,8 @@ function offered(state: GameState, chosen: readonly MorningAction[] = []): Morni
 describe('朝の操作', () => {
   /** 場が1つもない朝から、いくつも置いてある朝まで */
   const mornings = (() => {
-    let state = createGame(1);
+    // 2つ続けて選ぶところも確かめるので、はじめから2つ変えられることにする
+    let state = withLimit(createGame(1), 2);
     const list = [state];
     for (const action of [
       { type: 'place', tool: 'standup' },

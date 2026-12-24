@@ -2,8 +2,8 @@
 // 誰かを責めないように、主語はできるだけ、人ではなく場や情報にする。
 
 import type { Activity, GameResult, Moment, OverheadKind } from '../sim/types';
-import { BALANCE } from '../sim/balance';
-import type { Cause, Gap, Reason, Trouble, Week } from './review';
+import { BALANCE, MEMBERS } from '../sim/balance';
+import { planAt, type Burndown, type Cause, type Gap, type Reason, type Trouble, type Week } from './review';
 import { CLOCK_HOURS, san, weekdayOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
@@ -73,6 +73,25 @@ export const gapSentence = ({ since, member, reason }: Pick<Gap, 'since' | 'memb
 
 /** 0.25時間きざみの値を、そのままの細かさで書く */
 export const hoursLabel = (hours: number) => `${Number(hours.toFixed(2))}時間`;
+
+/** 残りの仕事。少しでも残っていれば、0とは書かない */
+const wholeHours = (hours: number) => (hours > 0 ? Math.max(1, Math.round(hours)) : 0);
+export const workLabel = (hours: number) => `${wholeHours(hours)}時間ぶん`;
+
+/** 1人あたり1時間までの差は、予定どおりとみなす */
+const ON_PACE_HOURS = MEMBERS.length;
+
+/** 予定と比べた、残りの仕事の様子 */
+export function paceSentence({ total, left, cardsDone }: Burndown): string {
+  const now = left.at(-1)!;
+  if (now <= 0) return '仕事は、すべて終わりました';
+  if (cardsDone.length === BALANCE.days) return `金曜の夕方に、${workLabel(now)}の仕事が残りました`;
+  const late = wholeHours(now) - wholeHours(planAt(total, cardsDone.length * BALANCE.ticksPerDay));
+  if (Math.abs(late) <= ON_PACE_HOURS) return '金曜の夕方で、ほぼ予定どおりに進んでいました';
+  return late > 0
+    ? `金曜の夕方で、予定より${late}時間ぶん遅れていました`
+    : `金曜の夕方で、予定より${-late}時間ぶん先に進んでいました`;
+}
 
 export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {
   help: '助け合いで解けた',

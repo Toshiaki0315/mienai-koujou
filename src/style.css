@@ -937,6 +937,184 @@ i.done {
   grid-row: 2;
 }
 
+/* 残りの仕事 */
+
+.burndown {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.readout {
+  min-height: 1.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout i.left {
+  width: 1.5rem;
+  height: 0;
+  border-top: 3px solid var(--ink);
+  border-radius: 0;
+}
+
+.readout i.plan {
+  width: 1.5rem;
+  height: 0;
+  border-top: 2px dashed var(--ink-soft);
+  border-radius: 0;
+}
+
+.burndown-chart {
+  position: relative;
+  display: grid;
+  grid-template: 11rem 2.25rem auto / 2.5rem minmax(0, 1fr);
+  gap: 0.5rem 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.burndown-chart svg {
+  grid-column: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.burndown-chart .lines {
+  grid-row: 1;
+  fill: none;
+}
+
+.burndown-chart .lines * {
+  vector-effect: non-scaling-stroke;
+}
+
+.lines .grid {
+  stroke: var(--rule);
+}
+
+.lines .plan {
+  stroke: var(--ink-soft);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.lines .left {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.unseen-count {
+  grid-row: 2;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  fill: var(--unseen);
+  /* となりの時間とのあいだに、細いすき間を出さない */
+  shape-rendering: crispEdges;
+}
+
+.scale {
+  position: relative;
+  grid-area: 1 / 1;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+}
+
+/* 日ごとの、押せる範囲。図の上に重ねて、曜日は下に出す */
+.burndown-days {
+  grid-area: 1 / 2 / 4 / 3;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+}
+
+.burndown-days > * {
+  display: grid;
+  align-items: end;
+  justify-content: center;
+  min-height: 0;
+  padding: 13.75rem 0 0;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+}
+
+.burndown-days button:hover:not(:disabled),
+.burndown-days button:focus-visible {
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+}
+
+/* こういうときには、この場 */
+
+.hints > ul {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.625rem;
+}
+
+.hints > ul > li {
+  display: grid;
+  grid-template-columns: 17rem 1fr;
+  gap: 0.25rem 1.5rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--rule);
+}
+
+.situation {
+  font-weight: 600;
+}
+
+.hints li ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.hints li li {
+  display: grid;
+  font-size: 0.875rem;
+}
+
+.hints small {
+  margin-left: 0.5rem;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.tool-guide {
+  margin-top: 0.375rem;
+}
+
+.tool-guide summary {
+  min-height: 44px;
+  padding-block: 0.625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tool-guide dl {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.625rem 1rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.tool-guide dt {
+  font-weight: 600;
+}
+
+.tool-guide dd {
+  margin: 0;
+}
+
 .question {
   font-size: 1.375rem;
   font-weight: 700;
@@ -1068,6 +1246,19 @@ i.done {
 
   .bars li {
     grid-template-columns: 8.5rem 1fr;
+  }
+
+  .hints > ul > li,
+  .tool-guide dl {
+    grid-template-columns: 1fr;
+  }
+
+  .tool-guide dl {
+    gap: 0.125rem;
+  }
+
+  .tool-guide dd + dt {
+    margin-top: 0.625rem;
   }
 
   .troubles li {

@@ -14,6 +14,7 @@ import type {
   OverheadKind,
   Overload,
 } from '../sim/types';
+import { publicDay, type PublicTools } from './public-day';
 import { assignIssues, type Issue } from './words';
 
 export type Week = 1 | 2;
@@ -68,8 +69,23 @@ export interface Trouble {
   end: 'help' | 'alone' | 'open';
 }
 
+/** 残りの仕事の減り方。始まる前から、その週の終わりまで */
+export interface Burndown {
+  /** 始まる前の、全員の仕事の時間 */
+  total: number;
+  /** 1時間ごとの、本当の残り。先頭は始まる前 */
+  left: number[];
+  /** 1時間ごとの、解ける人に見えていなかった困りごとの数 */
+  hidden: number[];
+  /** 日ごとの、夕方までに終わったカードの枚数 */
+  cardsDone: number[];
+}
+
 export interface WeekReview {
   week: Week;
+  burndown: Burndown;
+  /** その週の終わりに置いてあった場 */
+  tools: PublicTools;
   people: Record<
     MemberId,
     {
@@ -149,6 +165,31 @@ function spansOf<T>(cells: readonly (T | null)[]): (Span & { kind: T })[] {
 const hourAfter = ({ day, tick }: Moment): Moment =>
   tick + 1 < BALANCE.ticksPerDay ? { day, tick: tick + 1 } : { day: day + 1, tick: 0 };
 
+/**
+ * 予定では、1日の余裕をみて、最後の日の前の夕方までに終える。
+ * 10日ちょうどで終える線にすると、あとで間に合わなくなる進め方でも、1週目は予定より先に見えてしまう
+ */
+export const PLAN_HOURS = (BALANCE.days - 1) * BALANCE.ticksPerDay;
+
+/** 始まる前から hour 時間たったときの、予定の残り。毎日同じだけ減っていく */
+export const planAt = (total: number, hour: number) => total * Math.max(0, 1 - hour / PLAN_HOURS);
+
+function burndownUntil(state: GameState, week: Week): Burndown {
+  const logs = state.history.slice(0, week * BALANCE.daysPerWeek);
+  const ticks = logs.flatMap((log) => log.ticks);
+  const total = sum(MEMBERS.flatMap((m) => state.members[m].cardHours));
+  let done = 0;
+  return {
+    total,
+    left: [total, ...ticks.map((tick) => tick.workLeft)],
+    hidden: ticks.map((tick) => tick.hidden.length),
+    cardsDone: logs.map((log) => {
+      done += log.ticks.flatMap((t) => t.events).filter((e) => e.type === 'card_done').length;
+      return done;
+    }),
+  };
+}
+
 export function reviewWeek(state: GameState, week: Week): WeekReview {
   const logs = state.history.filter((d) => Math.ceil(d.day / BALANCE.daysPerWeek) === week);
   const hours = logs.flatMap((log) => log.ticks.map((tick, i) => ({ at: { day: log.day, tick: i }, tick })));
@@ -196,6 +237,8 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
   const overheadHours = (kind: OverheadKind) => sum(logs.map((log: DayLog) => log.overhead[kind]));
   return {
     week,
+    burndown: burndownUntil(state, week),
+    tools: publicDay(state, logs.at(-1)!.day).tools,
     people,
     gaps: gaps.sort(
       (a, b) => a.to - b.to || MEMBERS.indexOf(a.member) - MEMBERS.indexOf(b.member),

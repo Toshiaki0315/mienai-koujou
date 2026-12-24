@@ -39,7 +39,7 @@ export const BALANCE = {
   ticksPerDay: 8,
 
   /** 1日の朝にできる操作の数。ふりかえりを開くたびに増える */
-  morningLimit: 2,
+  morningLimit: 1,
 
   // 仕事の量
   cardsPerMember: 3,

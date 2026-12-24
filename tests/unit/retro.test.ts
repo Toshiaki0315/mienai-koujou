@@ -7,24 +7,38 @@ import type { MorningAction, SpotId } from '../../src/sim/types';
 import { CHAIRS, meetingPlace, standingPoint } from '../../src/screen/layout';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
 import { poseAt, writeScript } from '../../src/screen/script';
-import { addOpenBlock, calmGame, eventsOf, lastDay, NONE, RETRO, SEEDS, STANDUP } from './helpers';
+import {
+  addOpenBlock,
+  calmGame,
+  eventsOf,
+  lastDay,
+  NONE,
+  RETRO,
+  SEEDS,
+  STANDUP,
+  withLimit,
+} from './helpers';
 
 const board = (spot: SpotId): MorningAction => ({ type: 'place', tool: 'kanban', spot });
 const EVENING: MorningAction = { type: 'place', tool: 'evening' };
 
 describe('1日の朝にできる操作の数', () => {
-  test('はじめは2つまで。3つめは受け付けない', () => {
+  test('はじめは1つまで。2つめは受け付けない', () => {
     const state = createGame(1);
-    expect(state.morningLimit).toBe(2);
-    expect(playDay(state, [STANDUP, board('tea')]).tools).toMatchObject({
+    expect(state.morningLimit).toBe(1);
+    expect(playDay(state, [STANDUP]).tools.standup).toBe(true);
+    expect(() => playDay(state, [STANDUP, board('tea')])).toThrow();
+  });
+
+  test('いくつか選べるときは、選んだ順にすべて効く', () => {
+    expect(playDay(withLimit(createGame(1), 2), [STANDUP, board('tea')]).tools).toMatchObject({
       standup: true,
       kanban: [{ spot: 'tea' }],
     });
-    expect(() => playDay(state, [STANDUP, board('tea'), EVENING])).toThrow();
   });
 
   test('何もしない操作は、数に入れず、記録にも残さない', () => {
-    const next = playDay(createGame(1), [NONE, STANDUP, NONE, board('tea')]);
+    const next = playDay(withLimit(createGame(1), 2), [NONE, STANDUP, NONE, board('tea')]);
     expect(lastDay(next).actions).toEqual([STANDUP, board('tea')]);
     expect(lastDay(playDay(createGame(1), NONE)).actions).toEqual([]);
   });
@@ -38,16 +52,17 @@ describe('ふりかえり', () => {
   test('開いた次の朝から、変えられる数が1つ増える。開くたびに増える', () => {
     let state = createGame(1);
     // 開くこと自体も、その朝の1つに数える
-    expect(() => playDay(state, [RETRO, STANDUP, board('tea')])).toThrow();
-    state = playDay(state, [RETRO, STANDUP]);
-    expect(publicMorning(state)).toMatchObject({ limit: 3, tools: { retro: false } });
-    expect(() => playDay(state, [board('tea'), EVENING, RETRO])).not.toThrow();
-    expect(playDay(state, RETRO).morningLimit).toBe(4);
-    expect(playDay(state, NONE).morningLimit).toBe(3);
+    expect(() => playDay(state, [RETRO, STANDUP])).toThrow();
+    state = playDay(state, RETRO);
+    expect(publicMorning(state)).toMatchObject({ limit: 2, tools: { retro: false } });
+    expect(() => playDay(state, [STANDUP, board('tea')])).not.toThrow();
+    expect(() => playDay(state, [STANDUP, board('tea'), EVENING])).toThrow();
+    expect(playDay(state, [STANDUP, RETRO]).morningLimit).toBe(3);
+    expect(playDay(state, NONE).morningLimit).toBe(2);
   });
 
   test('1日に2回は開けない', () => {
-    expect(() => playDay(createGame(1), [RETRO, RETRO])).toThrow();
+    expect(() => playDay(withLimit(createGame(1), 2), [RETRO, RETRO])).toThrow();
   });
 
   test('17時台に全員が1時間を使い、信頼が上がる。その時間は、ほかの場所を通らない', () => {
@@ -91,14 +106,14 @@ describe('会議室', () => {
   });
 
   test('ふりかえりと、ボードのない朝会と夕会では、全員が会議室に集まる', () => {
-    const state = playDay(calmGame(), [STANDUP, RETRO]);
+    const state = playDay(withLimit(calmGame(), 2), [STANDUP, RETRO]);
     expect(at(state, 0.4)).toEqual(chairs);
     expect(at(state, BALANCE.retro.tick + 0.4)).toEqual(chairs);
     expect(at(playDay(calmGame(), EVENING), BALANCE.evening.tick + 0.4)).toEqual(chairs);
   });
 
   test('ボードがあれば、会はその前で開く', () => {
-    const state = playDay(calmGame(), [STANDUP, board('tea')]);
+    const state = playDay(withLimit(calmGame(), 2), [STANDUP, board('tea')]);
     expect(at(state, 0.4)).toEqual(MEMBERS.map((m) => standingPoint(meetingPlace('tea', m))));
   });
 });

@@ -1,9 +1,11 @@
 // 答え合わせと結果の集計とことば（SPEC.md 5章、7.6、7.7）
 
 import { describe, expect, test } from 'vitest';
-import { getResult, playDay } from '../../src/sim';
+import { createGame, getResult, playDay } from '../../src/sim';
 import { BALANCE, MEMBERS } from '../../src/sim/balance';
-import type { GameState } from '../../src/sim/types';
+import type { GameState, ToolId } from '../../src/sim/types';
+import { HINTS, isInUse, situationsOf, TOOL_GUIDE } from '../../src/screen/hints';
+import { publicDay } from '../../src/screen/public-day';
 import {
   addHidden,
   CAUSES,
@@ -12,9 +14,11 @@ import {
   longestCause,
   OVERHEADS,
   PAUSE_SECONDS,
+  planAt,
   reviewWeek,
   totalOf,
   WEEK_HOURS,
+  type Burndown,
   type Cause,
   type Week,
 } from '../../src/screen/review';
@@ -23,13 +27,16 @@ import {
   gapSentence,
   hoursLabel,
   OVERHEAD_LABEL,
+  paceSentence,
   QUESTION,
   RANK_SENTENCE,
   reasonSentence,
   sinceLabel,
+  workLabel,
 } from '../../src/screen/review-words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { addOpenBlock, calmGame, CROWDED, playActions, playDays, SEEDS } from './helpers';
+import { SPOT_NAME } from '../../src/screen/words';
+import { addOpenBlock, calmGame, CROWDED, playActions, playDays, SEEDS, STANDUP } from './helpers';
 
 const WEEKS: readonly Week[] = [1, 2];
 const PLAYED = [
@@ -206,6 +213,94 @@ describe('ことば', () => {
       ...Object.values(RANK_SENTENCE),
     ];
     for (const text of said) expect(text).not.toMatch(/せい|怠|サボ|ミス|悪い人|べき|信頼|鮮度|確率/);
+  });
+});
+
+describe('残りの仕事', () => {
+  test('始まる前から1時間ずつ並べ、増えることはなく、間に合ったときだけ0になる', () => {
+    for (const state of PLAYED) {
+      const { total, left, hidden, cardsDone } = reviewWeek(state, 2).burndown;
+      expect(left).toHaveLength(BALANCE.days * BALANCE.ticksPerDay + 1);
+      expect(left[0]).toBe(total);
+      left.slice(1).forEach((now, i) => expect(now).toBeLessThanOrEqual(left[i]! + 1e-9));
+      const { onTime, cardsDone: done } = getResult(state);
+      expect(left.at(-1)! < 1e-6).toBe(onTime);
+      expect(cardsDone.at(-1)).toBe(done);
+      const all = WEEKS.reduce((n, week) => n + totalOf(reviewWeek(state, week).hidden), 0);
+      expect(hidden.reduce((a, b) => a + b, 0)).toBe(all);
+    }
+  });
+
+  test('1週目には、2週目のことを出さない', () => {
+    for (const state of PLAYED.slice(0, 20)) {
+      const first = reviewWeek(state, 1).burndown;
+      const both = reviewWeek(state, 2).burndown;
+      expect(first.left).toEqual(both.left.slice(0, WEEK_HOURS + 1));
+      expect(first.hidden).toHaveLength(WEEK_HOURS);
+      expect(first.cardsDone).toHaveLength(BALANCE.daysPerWeek);
+    }
+  });
+
+  test('予定は、毎日同じだけ減って、1日の余裕を残して0になる', () => {
+    expect([0, 36, 72, 80].map((hour) => planAt(260, hour))).toEqual([260, 130, 0, 0]);
+  });
+
+  test('予定と比べたことばと、残りの数字が食い違わない', () => {
+    const say = (left: number, days: number) =>
+      paceSentence({ total: 260, left: [260, left], hidden: [], cardsDone: Array(days).fill(0) } satisfies Burndown);
+    expect(say(136.4, 5)).toBe('金曜の夕方で、予定より20時間ぶん遅れていました');
+    expect(say(96, 5)).toBe('金曜の夕方で、予定より20時間ぶん先に進んでいました');
+    expect(say(120, 5)).toBe('金曜の夕方で、ほぼ予定どおりに進んでいました');
+    expect(say(8.4, 10)).toBe('金曜の夕方に、8時間ぶんの仕事が残りました');
+    expect(say(0.2, 10)).toBe('金曜の夕方に、1時間ぶんの仕事が残りました');
+    expect(say(0, 10)).toBe('仕事は、すべて終わりました');
+    expect([0, 0.2, 8.4].map(workLabel)).toEqual(['0時間ぶん', '1時間ぶん', '8時間ぶん']);
+  });
+
+  test('本当の残りは、昼と夕方の画面に渡さない', () => {
+    expect(JSON.stringify(publicDay(PLAYED[0]!, 3))).not.toContain('workLeft');
+  });
+});
+
+describe('こういうときには、この場', () => {
+  const ALL_TOOLS: ToolId[] = ['kanban', 'andon', 'standup', 'evening', 'chat', 'progress', 'retro'];
+  const words = [
+    ...Object.values(HINTS).flatMap(({ when, hints }) => [when, ...hints.flatMap((h) => [h.title, h.text])]),
+    ...TOOL_GUIDE.flatMap(({ good, careful }) => [good, careful]),
+  ];
+  const none = reviewWeek(playDays(calmGame(), 5), 1);
+
+  test('どの理由にも手がかりがあり、使いどころには7つの場が1回ずつ出る', () => {
+    for (const cause of CAUSES) expect(HINTS[cause].hints.length).toBeGreaterThan(0);
+    expect(TOOL_GUIDE.map((t) => t.tool)).toEqual(ALL_TOOLS);
+  });
+
+  test('良い置き場所の名前、責めることば、最後まで見せない数値の名前を使わない', () => {
+    for (const text of words) {
+      for (const spot of Object.values(SPOT_NAME)) expect(text).not.toContain(spot);
+      expect(text).not.toMatch(/せい|怠|サボ|ミス|悪い人|べき|信頼|鮮度|確率/);
+    }
+  });
+
+  test('見えなかった時間が長かった順に2つまで。短い理由は取り上げない', () => {
+    const hidden = { ...none.hidden, unnoticed: 5, stale: 9, unsaid: 7, no_chance: 2 };
+    expect(situationsOf({ ...none, hidden })).toEqual(['stale', 'unsaid']);
+    expect(situationsOf({ ...none, hidden: { ...none.hidden, no_chance: 2 } })).toEqual([]);
+  });
+
+  test('場が増えすぎた手間は、理由とは別に取り上げる。同じ場面を2回は出さない', () => {
+    const overhead = { ...none.overhead, confusion: 0.25, duplicate: 3 };
+    expect(situationsOf({ ...none, overhead })).toEqual(['confused', 'duplicate']);
+    const hidden = { ...none.hidden, confused: 4 };
+    expect(situationsOf({ hidden, overhead })).toEqual(['confused', 'duplicate']);
+  });
+
+  test('その週の終わりに置いてあった場がわかる', () => {
+    let state = playDay(createGame(1), STANDUP);
+    state = playDay(state, { type: 'place', tool: 'kanban', spot: 'tea' });
+    state = playDays(state, 3, { type: 'remove', tool: 'standup' });
+    const { tools } = reviewWeek(playDays(state, 5, STANDUP), 1);
+    expect(ALL_TOOLS.filter((tool) => isInUse(tools, tool))).toEqual(['kanban']);
   });
 });
 

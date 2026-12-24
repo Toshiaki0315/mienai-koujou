@@ -367,8 +367,15 @@ function activityOf(state: GameState, member: MemberId): Activity {
   return state.members[member].cardsDone >= BALANCE.cardsPerMember ? 'done' : 'work';
 }
 
+/** 全員の、まだ終わっていない仕事の時間 */
+const workLeft = ({ members }: GameState): number =>
+  MEMBERS.reduce((sum, member) => {
+    const { cardHours, cardsDone, progress } = members[member];
+    return sum + cardHours.slice(cardsDone).reduce((a, b) => a + b, 0) - progress;
+  }, 0);
+
 /** 手順6 */
-function record({ state, rng, passed, events }: Hour): TickLog {
+function record({ state, rng, passed, events }: Hour): Omit<TickLog, 'workLeft'> {
   // ふりかえりの1時間は、全員が会議室にいる
   const isAtDesk = !events.some((e) => e.type === 'retro_held');
   return {
@@ -553,7 +560,7 @@ export function playDay(
     goHelp(hour);
     const log = record(hour);
     spendHour(hour);
-    return log;
+    return { ...log, workLeft: workLeft(state) };
   });
   closeDay(today);
   state.tools.retro = false;
