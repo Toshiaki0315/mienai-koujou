@@ -6,6 +6,7 @@ import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types'
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
 import { button, el, primaryButton, setText } from './dom';
+import { moodCalendar } from './mood-calendar';
 import { footprintsOf, withFades, type BoardView } from './evening';
 import { cameraAt } from './camera';
 import { besideSeatOf, SEAT, standingPoint } from './layout';
@@ -214,6 +215,7 @@ export class GameScreen {
       ...(placing ? [stopPicking] : []),
       ...(hint ? [el('p', 'hint', hint)] : []),
       ...(actions.length ? [this.planList(phase)] : []),
+      moodCalendar(view),
     );
     this.render();
   }

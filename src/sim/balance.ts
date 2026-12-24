@@ -148,6 +148,9 @@ export const BALANCE = {
   // 近くで確かめる（1日1人まで）
   check: { hours: 0.5, watchedWithinDays: 2, watchedTrust: -12 },
 
+  /** ニコニコカレンダー。気づいている困りごとで、1日にこれだけ止まっていれば「しんどい」 */
+  mood: { badHours: 4 },
+
   // 評価
   rank: { selfRunForA: 0.5, cardsForC: 15 },
 } as const;

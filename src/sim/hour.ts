@@ -19,6 +19,8 @@ export interface Today extends Ledger {
   readonly toldToday: Set<string>;
   /** 今日、チャットに書くか迷い終えた詰まり */
   readonly consideredPosting: Set<string>;
+  /** 今日、気づいている困りごとで止まっていた時間 */
+  readonly troubledHours: Record<MemberId, number>;
   /** 今日、ボードで見た札。見た人ごとに残す */
   readonly seen: Record<MemberId, SeenCard[]>;
   /** 今日、食い違いに迷った組。同じ人が同じ人の札に迷うのは、1日1回まで */

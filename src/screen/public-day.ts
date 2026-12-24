@@ -10,11 +10,12 @@ import type {
   GameState,
   MemberId,
   Moment,
+  Mood,
   MorningAction,
   SimEvent,
   SpotId,
 } from '../sim/types';
-import { assignIssues, type Issue } from './words';
+import { assignIssues, weekOf, type Issue } from './words';
 
 /** 書かれたままの札。実態と違っていても、そのことは示さない */
 export interface PublicCard {
@@ -98,6 +99,8 @@ export interface PublicMorning {
   boards: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
   helps: readonly HelpPair[];
+  /** この週の、前の日までに各自が貼った顔。実態と違っていても、そのことは示さない */
+  moods: readonly { day: number; faces: Readonly<Record<MemberId, Mood>> }[];
 }
 
 export interface PublicDay {
@@ -271,7 +274,11 @@ function* replay({ history, blocks, morningLimit }: GameState): Generator<Public
     // ふりかえりは、開いた日だけ
     tools = { ...tools, retro: false };
   }
-  return { day: history.length + 1, limit: morningLimit, tools, boards, helps };
+  const day = history.length + 1;
+  const moods = history
+    .filter((log) => weekOf(log.day) === weekOf(day))
+    .map((log) => ({ day: log.day, faces: log.moods }));
+  return { day, limit: morningLimit, tools, boards, helps, moods };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

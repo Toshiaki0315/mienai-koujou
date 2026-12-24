@@ -6,6 +6,7 @@ import type {
   HabitTool,
   MemberId,
   Moment,
+  Mood,
   MorningAction,
   SpotId,
   ToolId,
@@ -44,6 +45,13 @@ export const TOOL_NAME: Readonly<Record<ToolId, string>> = {
   chat: 'チャット',
   progress: '進み具合表',
   retro: 'ふりかえり',
+};
+
+/** ニコニコカレンダーに貼る顔 */
+export const MOOD_NAME: Readonly<Record<Mood, string>> = {
+  good: 'いい調子',
+  fair: 'ふつう',
+  bad: 'しんどい',
 };
 
 /** 場所のない場を、始めるときとやめるときのことば */

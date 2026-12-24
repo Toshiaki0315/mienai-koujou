@@ -4,6 +4,7 @@ import { BALANCE, forEachMember, MEMBERS } from './balance';
 import { hiddenCause, isOnBoard, overloadOf } from './hidden';
 import { chance, helpOf, knows, openBlockOf, type Hour, type Today } from './hour';
 import { holdMeeting, holdRetro } from './meeting';
+import { countTroubledHour, postMoods } from './mood';
 import { applyActions } from './morning';
 import { postToChat, ringAndon } from './notice';
 import { loseTime, noOverhead } from './overhead';
@@ -101,6 +102,7 @@ export function playDay(
     ringers: [],
     toldToday: new Set(),
     consideredPosting: new Set(),
+    troubledHours: forEachMember(() => 0),
     seen: forEachMember(() => []),
     puzzled: new Set(),
   };
@@ -123,18 +125,23 @@ export function playDay(
     postToChat(hour);
     goHelp(hour);
     const log = record(hour);
+    countTroubledHour(hour);
     spendHour(hour);
     return { ...log, workLeft: workLeft(state) };
   });
   closeDay(today);
   state.tools.retro = false;
+  const moods = postMoods(
+    today,
+    ticks.flatMap((t) => t.events),
+  );
 
   return {
     ...state,
     day: day + 1,
     history: [
       ...before.history,
-      { day, actions: structuredClone(actions), check: null, ticks, overhead: today.overhead },
+      { day, actions: structuredClone(actions), check: null, ticks, overhead: today.overhead, moods },
     ],
     rng: today.rng.state(),
   };

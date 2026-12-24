@@ -52,6 +52,9 @@ export type Overload = 'ignored' | 'confused' | 'elsewhere';
 /** 信頼の3段階。画面では表情だけで伝える */
 export type TrustLevel = 'high' | 'mid' | 'low';
 
+/** ニコニコカレンダーに貼る顔。いい調子、ふつう、しんどい */
+export type Mood = 'good' | 'fair' | 'bad';
+
 /** 場に使った時間の内訳 */
 export type OverheadKind =
   | 'standup' // 朝会そのもの
@@ -176,6 +179,8 @@ export interface DayLog {
   ticks: TickLog[];
   /** 全員の合計時間 */
   overhead: Record<OverheadKind, number>;
+  /** 夕方に、各自が貼った顔。本人が選んだものなので、実態と違うことがある */
+  moods: Record<MemberId, Mood>;
 }
 
 export interface GameState {

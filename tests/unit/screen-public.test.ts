@@ -69,7 +69,8 @@ describe('昼の画面に渡すもの', () => {
       import: 'default',
       eager: true,
     });
-    const harmless = ['DeptId', 'HabitTool', 'MemberId', 'Moment', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
+    // Mood は、本人が貼った顔。実態ではないので、朝の画面に出してよい
+    const harmless = ['DeptId', 'HabitTool', 'MemberId', 'Moment', 'Mood', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない
