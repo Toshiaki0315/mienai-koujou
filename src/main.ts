@@ -12,29 +12,20 @@ import { weekdayOf } from './screen/words';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const screen = new GameScreen();
-/** 「別の工場で」で選ぶ番号の範囲。研修で伝えやすいように、3けたまでにする */
+/** 工場の番号の範囲。研修で伝えやすいように、3けたまでにする */
 const MAX_SEED = 999;
-/** 最初の画面で選べる工場。番号を打たなくても、全員が同じ工場にそろえられるようにする */
-const LISTED_SEEDS = [1, 2];
 
-function seedFromUrl(): number {
-  const seed = Number(new URLSearchParams(location.search).get('seed') ?? 1);
-  return Number.isInteger(seed) ? seed : 1;
+/** URL の ?seed= で指定した工場の番号。研修で、全員が同じ工場を遊ぶときに使う */
+function seedFromUrl(): number | null {
+  const text = new URLSearchParams(location.search).get('seed');
+  const seed = Number(text);
+  return text && Number.isInteger(seed) ? seed : null;
 }
 
-/** URL も書き換えて、読み直しても人に渡しても同じ工場になるようにする */
-function writeSeedToUrl(seed: number): void {
-  const url = new URL(location.href);
-  url.searchParams.set('seed', String(seed));
-  history.replaceState(null, '', url);
-}
-
-/** 今とは違う工場の番号 */
-function pickOtherSeed(seed: number): number {
-  const picked = 1 + Math.floor(Math.random() * (MAX_SEED - 1));
-  const other = picked >= seed && seed >= 1 ? picked + 1 : picked;
-  writeSeedToUrl(other);
-  return other;
+/** でたらめに選んだ工場の番号。except とは違うものにする */
+function pickSeed(except?: number): number {
+  const seeds = Array.from({ length: MAX_SEED }, (_, i) => i + 1).filter((s) => s !== except);
+  return seeds[Math.floor(Math.random() * seeds.length)]!;
 }
 
 /** 画面を入れ替えて、上から見せる */
@@ -43,28 +34,9 @@ function show(node: HTMLElement): void {
   scrollTo(0, 0);
 }
 
-/** 工場の番号を選ぶボタン。URL でほかの番号を指定していれば、それも並べる */
-function factoryPicker(current: number, onPick: (seed: number) => void): HTMLElement {
-  const label = el('span', '', '工場の番号');
-  label.id = 'factory-label';
-  const group = el('div', 'factories');
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-labelledby', label.id);
-  const seeds = [...new Set([...LISTED_SEEDS, current])];
-  const buttons = seeds.map((seed) => button(String(seed), () => pick(seed)));
-  const mark = (picked: number) =>
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(seeds[i] === picked)));
-  const pick = (seed: number) => {
-    mark(seed);
-    onPick(seed);
-  };
-  mark(current);
-  group.append(label, ...buttons);
-  return group;
-}
-
 function showStart(): void {
-  let seed = seedFromUrl();
+  // 番号を指定していなければ、開くたびに違う工場で始める
+  const seed = seedFromUrl() ?? pickSeed();
   const main = el('main', 'start');
   const start = button('月曜の朝から始める', () => {
     prepareSound();
@@ -84,10 +56,7 @@ function showStart(): void {
       'あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。',
     ),
     start,
-    factoryPicker(seed, (picked) => {
-      seed = picked;
-      writeSeedToUrl(picked);
-    }),
+    el('p', 'seed', `工場の番号：${seed}`),
   );
   show(main);
 }
@@ -128,7 +97,7 @@ function play(seed: number): void {
       show(
         resultScreen(seed, getResult(state), [first, second], {
           onSameFactory: () => play(seed),
-          onOtherFactory: () => play(pickOtherSeed(seed)),
+          onOtherFactory: () => play(pickSeed(seed)),
         }),
       );
     show(reviewScreen(second, first, '結果を見る', result));
