@@ -154,6 +154,23 @@ describe.each(GAMES)('%s', (_, states) => {
   });
 });
 
+describe('朝会と夕会での発言', () => {
+  test('別のボードにだけ書いた人は、そう言う。困りごとの中身は、吹き出しにも記録にも出さない', () => {
+    let count = 0;
+    for (const { log, script } of daysOf(GAMES.flatMap(([, states]) => states))) {
+      const events = log.ticks.flatMap((t) => t.events);
+      const left = events.filter((e) => e.type === 'said_elsewhere');
+      const speeches = script.cues.filter((c) => c.type === 'speech' && c.elsewhere);
+      expect(speeches.map((c) => c.type === 'speech' && [c.member, c.issue])).toEqual(
+        left.map((e) => [e.owner, null]),
+      );
+      expect(script.records.filter((r) => r.text.includes('別のボードに書きました'))).toHaveLength(left.length);
+      count += left.length;
+    }
+    expect(count).toBeGreaterThan(10);
+  });
+});
+
 describe('自走の印', () => {
   test('朝に操作した日には付かず、見守った日の助け合いに付く', () => {
     const state = playActions(1, { 1: STANDUP, 2: board('tea') });

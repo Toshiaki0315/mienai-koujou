@@ -105,6 +105,7 @@ export const CAUSES: readonly Cause[] = [
   'unnoticed',
   'ignored',
   'confused',
+  'elsewhere',
   'stale',
   'no_chance',
   'unsaid',

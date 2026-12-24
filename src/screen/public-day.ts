@@ -41,8 +41,8 @@ export interface HelpPair {
 }
 
 export type PublicEvent =
-  /** 朝会か夕会での発言。issue が null なら「順調です」 */
-  | { type: 'spoke'; member: MemberId; issue: Issue | null }
+  /** 朝会か夕会での発言。issue が null なら「順調です」。elsewhere なら「別のボードに書きました」 */
+  | { type: 'spoke'; member: MemberId; issue: Issue | null; elsewhere: boolean }
   /** 札が変わった。during は、いつ書かれたか */
   | {
       type: 'wrote';
@@ -189,7 +189,8 @@ function publicEvents(
     for (const member of MEMBERS) {
       const said = events.find((e) => e.type === type && e.owner === member);
       const issue = said && 'blockId' in said ? issues.get(said.blockId!)! : null;
-      result.push({ type: 'spoke', member, issue });
+      const elsewhere = events.some((e) => e.type === 'said_elsewhere' && e.owner === member);
+      result.push({ type: 'spoke', member, issue, elsewhere });
     }
   }
 

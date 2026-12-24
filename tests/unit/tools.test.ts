@@ -62,6 +62,44 @@ describe('朝会の長さ', () => {
   });
 });
 
+describe('会議室で開く会', () => {
+  /** 佐藤さんが、朝会で困りごとを話した日の数 */
+  const told = (spot: SpotId | null, trust: number, tool: 'standup' | 'evening' = 'standup') =>
+    SEEDS.filter((seed) => {
+      const state = calmGame(seed, trust);
+      if (spot) withKanban(state, spot);
+      addOpenBlock(state, 'sato', 'tanaka', { noticed: true });
+      // 札に書かれる前に、会を開く
+      if (tool === 'evening') for (const b of state.tools.kanban) b.freshness = 0;
+      const type = tool === 'standup' ? 'said_at_standup' : 'said_at_evening';
+      return eventsOf(playDay(state, { type: 'place', tool })).some((e) => e.type === type);
+    }).length;
+
+  test('かんばんが会議室にあると、言い出しにくい人も話しやすい。夕会でも同じ', () => {
+    expect(told('meeting', 0)).toBeGreaterThan(told('corridor', 0) + 80);
+    expect(told('meeting', 0, 'evening')).toBeGreaterThan(told('corridor', 0, 'evening') + 60);
+    expect(told('meeting', 55)).toBeGreaterThan(told('corridor', 55));
+  });
+
+  test('かんばんがなければ、声に出すことになるので、口に出しやすさはそのまま効く', () => {
+    expect(told(null, 100)).toBeGreaterThan(70);
+    expect(told(null, 100)).toBeLessThan(130);
+  });
+
+  test('会議室のボードは、朝会のほかには見られない。昼に起きた困りごとは、翌朝まで伝わりにくい', () => {
+    const helpedToday = (spot: SpotId) =>
+      SEEDS.filter((seed) => {
+        const state = withKanban(calmGame(seed, 100), spot);
+        for (const m of MEMBERS) state.members[m].habits = ['corridor'];
+        addOpenBlock(state, 'sato', 'tanaka', { status: 'future', startedAt: null, at: 1 });
+        state.members.sato.progress = 0;
+        return eventsOf(playDay(state, STANDUP)).some((e) => e.type === 'help_started');
+      }).length;
+    expect(helpedToday('corridor')).toBeGreaterThan(180);
+    expect(helpedToday('meeting')).toBeLessThan(40);
+  });
+});
+
 describe('「順調」とした日', () => {
   test('気づいている詰まりを伏せて「順調です」と言った人は、その日はボードにも書かない', () => {
     let quiet = 0;

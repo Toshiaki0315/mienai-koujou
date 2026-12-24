@@ -9,7 +9,7 @@ function forgetBoardVisits(state: GameState): void {
   for (const block of state.blocks) {
     block.overlooked = false;
     block.notUpdated = false;
-    if (block.overload === 'confused') block.overload = null;
+    if (block.overload !== 'ignored') block.overload = null;
   }
 }
 

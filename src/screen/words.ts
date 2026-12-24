@@ -58,6 +58,9 @@ const WEEKDAYS = ['月', '火', '水', '木', '金'];
 /** 12時台は昼休みなので飛ばす */
 export const CLOCK_HOURS = [9, 10, 11, 13, 14, 15, 16, 17];
 
+/** 会で、別のボードにもう書いた人が言うことば */
+export const ELSEWHERE = '別のボードに書きました';
+
 export const san = (member: MemberId) => `${MEMBER_NAME[member]}さん`;
 export const weekdayOf = (day: number) => WEEKDAYS[(day - 1) % WEEKDAYS.length]!;
 /** 第何週か */

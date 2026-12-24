@@ -18,6 +18,7 @@ export const CAUSE_LABEL: Readonly<Record<Cause, string>> = {
   unnoticed: '本人もまだ気づいていなかった',
   ignored: '知らせが埋もれていた',
   confused: 'ボードごとに内容が違っていた',
+  elsewhere: '別のボードにだけ書いてあった',
   stale: 'ボードの更新や、見る習慣が止まっていた',
   no_chance: '伝わる機会がまだなかった',
   unsaid: '順調に見えていた',
@@ -49,6 +50,8 @@ export function reasonSentence({ cause, onBoard }: Reason): string {
       return '知らせは出ていましたが、埋もれていました';
     case 'confused':
       return 'ボードごとに書いてあることが違い、どちらが本当かわかりませんでした';
+    case 'elsewhere':
+      return '書いてありましたが、解ける人が見たのは別のボードでした';
     case 'stale':
       return onBoard ? 'ボードを見る習慣が薄れていました' : 'ボードの更新が止まっていました';
     case 'no_chance':
@@ -143,6 +146,7 @@ export const QUESTION: Readonly<Record<Cause, string>> = {
   unnoticed: '「順調です」の前に、進み具合を確かめる機会はありますか',
   ignored: '鳴っても、誰も顔を上げなくなった知らせはありませんか',
   confused: '同じことが、場所によって違って書かれていませんか',
+  elsewhere: '1か所を見れば、今の困りごとがすべてわかるようになっていますか',
   no_chance: 'そのボードの前を、必要な人は毎日通っていますか',
   stale: '最後にいつ更新されたかわからないボードはありませんか',
   unsaid: '悪い知らせを出した人に、最初にどんな声をかけていますか',

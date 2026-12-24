@@ -99,6 +99,11 @@ export const BALANCE = {
     freshMax: 0.95,
     updateHours: 0.25,
   },
+  /**
+   * 会議室で開く会。まわりを気にせず話せるので、言い出せない確率がこの倍になる。
+   * 口に出しやすさ（openness）は人によるので、変わらない
+   */
+  meetingRoom: { quietRate: 0.25 },
   standup: { baseHours: 0.25, hoursPerIssue: 0.25, maxHours: 0.75, gatherHours: 0.25 },
   andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
   /** 夕会を開く時間（16時台）。長さの決まり方は朝会と同じ。一日の終わりは、少し言い出しにくい */
@@ -127,6 +132,11 @@ export const BALANCE = {
   noticeChance: [1, 0.7, 0.5, 0.35],
   /** 食い違う札を見た人の、確かめる手間と、赤い札を信じる確率 */
   confusion: { hours: 0.25, believeChance: 0.5 },
+  /**
+   * 別のボードに書いた困りごとを、もう書いたからと、ここには出さずに済ませる確率。
+   * ボードの前を通ったときと、1枚目の前で開く会で使う
+   */
+  writtenElsewhere: { skipChance: 0.9 },
   /**
    * 二重に書く手間。伝える場の種類（会、かんばん、あんどん、チャット）が from つある日から、
    * 1つ増えるごとに moreHours ずつ増える。朝会と夕会は、合わせて1種類と数える

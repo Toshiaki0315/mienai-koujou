@@ -2,10 +2,10 @@
 
 import { BALANCE, MEMBERS, OWN_SPOT } from './balance';
 import { isOnBoard } from './hidden';
-import { chance, learn, openBlockOf, sayOk, speakUp, writeCard, type Hour } from './hour';
+import { chance, learn, leavesToOther, openBlockOf, sayOk, speakUp, writeCard, type Hour } from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
-import type { Block } from './types';
+import type { Block, GameState, MemberId, SpotId } from './types';
 
 /** 全員がその場で知る */
 function everyoneLearns(hour: Hour, block: Block): void {
@@ -13,15 +13,28 @@ function everyoneLearns(hour: Hour, block: Block): void {
   hour.toldToday.add(block.id);
 }
 
+/** 会で、詰まりを隠さず出す確率。会議室ならまわりを気にせず話せるので、言い出せないことが減る */
+function honestyAt(spot: SpotId, state: GameState, member: MemberId): number {
+  const honesty = honestyOf(state.members[member].trust);
+  return spot === 'meeting' ? 1 - (1 - honesty) * BALANCE.meetingRoom.quietRate : honesty;
+}
+
 /** 手順1。朝会と夕会。1枚目のボードの前で開く。ボードがなければ会議室 */
 export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   const { state, rng } = hour;
   const [board] = state.tools.kanban;
+  const spot = board?.spot ?? 'meeting';
   let issues = 0;
 
   for (const member of MEMBERS) {
     const block = openBlockOf(state, member);
     if (block) block.noticed = true;
+    // このボードには載っていないので、集まった人には中身が伝わらない
+    if (block && board && leavesToOther(hour, board, block)) {
+      block.overload = 'elsewhere';
+      hour.events.push({ type: 'said_elsewhere', blockId: block.id, owner: member });
+      continue;
+    }
 
     // 朝会で「順調です」と言った人は、その日の夕会でも言い出せない
     const ease = kind === 'evening' ? BALANCE.evening.tellChance : 1;
@@ -29,7 +42,7 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
       !hour.keptQuiet.has(member) &&
       chance(
         rng,
-        honestyOf(state.members[member].trust) * (board ? 1 : BALANCE.openness[member]) * ease,
+        honestyAt(spot, state, member) * (board ? 1 : BALANCE.openness[member]) * ease,
       );
     if (block && (isOnBoard(state.tools, block) || willTell())) {
       issues++;
@@ -46,7 +59,6 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
 
   const { baseHours, hoursPerIssue, maxHours, gatherHours } = BALANCE.standup;
   loseTime(hour, kind, Math.min(maxHours, baseHours + issues * hoursPerIssue));
-  const spot = board?.spot ?? 'meeting';
   const fromAfar = MEMBERS.filter(
     (m) => OWN_SPOT[m] !== spot && !state.members[m].habits.includes(spot),
   );

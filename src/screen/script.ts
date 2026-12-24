@@ -28,7 +28,7 @@ export interface Span {
 /** 見た目の合図。from から to のあいだ出す */
 export type Cue = Span &
   (
-    | { type: 'speech'; member: MemberId; issue: Issue | null }
+    | { type: 'speech'; member: MemberId; issue: Issue | null; elsewhere: boolean }
     | { type: 'ring'; member: MemberId; spot: SpotId }
     /** チャットに書き込んだ */
     | { type: 'post'; member: MemberId; issue: Issue }

@@ -1,6 +1,7 @@
 // 1日と1時間を進めるあいだに使うものと、どの手順でも使う小さな決まり（SPEC.md 4.3）
 
-import { OWN_SPOT } from './balance';
+import { BALANCE, OWN_SPOT } from './balance';
+import { isOnBoard, isWrittenOn } from './hidden';
 import type { Ledger } from './overhead';
 import type { Rng } from './rng';
 import type { Block, Board, GameState, MemberId, Moment, SpotId, TickLog } from './types';
@@ -72,6 +73,12 @@ export function writeCard(hour: Hour, board: Board, member: MemberId, block: Blo
   board.cards[member] = { ...card, updatedAt: { ...hour.now } };
   hour.events.push({ type: 'card_updated', member, spot: board.spot, ...card });
 }
+
+/** 別のボードにもう書いたので、このボードの前では出さずに済ませるか */
+export const leavesToOther = ({ state, rng }: Hour, board: Board, block: Block) =>
+  isOnBoard(state.tools, block) &&
+  !isWrittenOn(board, block) &&
+  chance(rng, BALANCE.writtenElsewhere.skipChance);
 
 /** 詰まりを出した。前に「順調」としたことは打ち消す */
 export function speakUp(block: Block): void {

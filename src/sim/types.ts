@@ -44,9 +44,10 @@ export type HiddenCause = 'no_place' | 'unnoticed' | 'no_chance' | 'stale' | 'un
 
 /**
  * 場が多すぎて伝わらなかったこと。HiddenCause に重ねて記録する。
- * ignored は、知らせが埋もれて気に留めてもらえなかった。confused は、ボードごとに札が食い違って迷った
+ * ignored は、知らせが埋もれて気に留めてもらえなかった。confused は、ボードごとに札が食い違って迷った。
+ * elsewhere は、解ける人がボードを見たが、書いてあるのは別のボードだった
  */
-export type Overload = 'ignored' | 'confused';
+export type Overload = 'ignored' | 'confused' | 'elsewhere';
 
 /** 信頼の3段階。画面では表情だけで伝える */
 export type TrustLevel = 'high' | 'mid' | 'low';
@@ -94,7 +95,7 @@ export interface Block {
   overlooked: boolean;
   /** 気づいている本人が、ボードの前にいながら更新しなかった */
   notUpdated: boolean;
-  /** 解ける人が、知らせを気に留めなかったか、札の食い違いに迷った。最後に起きたほう */
+  /** 解ける人が、知らせを気に留めなかったか、札の食い違いに迷ったか、書いていないボードを見た。最後に起きたもの */
   overload: Overload | null;
 }
 
@@ -121,6 +122,8 @@ export type SimEvent =
   | { type: 'block_started'; blockId: string; owner: MemberId }
   | { type: 'said_at_standup'; blockId: string; owner: MemberId }
   | { type: 'said_at_evening'; blockId: string; owner: MemberId }
+  /** 会で、別のボードにもう書いたので、中身は話さなかった */
+  | { type: 'said_elsewhere'; blockId: string; owner: MemberId }
   | ({ type: 'card_updated'; member: MemberId; spot: SpotId } & Omit<BoardCard, 'updatedAt'>)
   | { type: 'andon_rung'; blockId: string; owner: MemberId; spot: SpotId }
   | { type: 'chat_posted'; blockId: string; owner: MemberId }

@@ -262,6 +262,11 @@ button:focus-visible {
   font-size: 0.8125rem;
 }
 
+/* 名前が多くても、ことばの途中では折り返さない */
+.bubble.fine span {
+  white-space: nowrap;
+}
+
 /* 声ではなく、チャットに書いたことば */
 .bubble.post {
   border-style: dashed;

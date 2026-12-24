@@ -8,13 +8,14 @@ import { button, el } from './dom';
 import { Floor, type Scene } from './floor';
 import { COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
-import { DEPT_NAME, MEMBER_NAME, san, SPOT_NAME, TOOL_NAME } from './words';
+import { DEPT_NAME, ELSEWHERE, MEMBER_NAME, san, SPOT_NAME, TOOL_NAME } from './words';
 
-/** 吹き出し。issue が null なら「順調です」。post は、声ではなくチャットへの書き込み */
+/** 吹き出し。issue が null なら「順調です」か「別のボードに書きました」。post は、声ではなくチャットへの書き込み */
 export interface Speech {
   type: 'speech' | 'post';
   member: MemberId;
   issue: Issue | null;
+  elsewhere?: boolean;
 }
 
 /** 吹き出しを出す相手の位置。上に入らなければ、下に出す */
@@ -105,9 +106,12 @@ export class Stage {
   }
 
   private showSpeeches(speeches: readonly Speech[], pointOf: (member: MemberId) => Point): void {
-    const key = speeches.map((s) => `${s.type}-${s.member}-${s.issue?.text}`).join();
+    const key = speeches.map((s) => `${s.type}-${s.member}-${s.issue?.text}-${s.elsewhere}`).join();
     // 「順調です」は、1つの吹き出しにまとめる。6人ぶん並べると、困りごとが埋もれてしまう
-    const fine = speeches.filter((s) => !s.issue);
+    const together = [
+      { words: ELSEWHERE, said: speeches.filter((s) => s.elsewhere) },
+      { words: '順調です', said: speeches.filter((s) => !s.issue && !s.elsewhere) },
+    ].filter(({ said }) => said.length);
     const troubled = speeches.filter((s) => s.issue);
     // 会の吹き出しは、集まっている人たちの上か下に出す。話している人の顔を隠さない
     const ys = speeches.map((s) => pointOf(s.member).y);
@@ -118,9 +122,9 @@ export class Stage {
         : { x, top: Math.min(...ys), bottom: Math.max(...ys) };
     };
     const anchors = troubled.map(anchorOf);
-    if (fine.length) {
-      const xs = fine.map((s) => pointOf(s.member).x);
-      anchors.push({ ...anchorOf(fine[0]!), x: xs.reduce((a, b) => a + b) / xs.length });
+    for (const { said } of together) {
+      const xs = said.map((s) => pointOf(s.member).x);
+      anchors.push({ ...anchorOf(said[0]!), x: xs.reduce((a, b) => a + b) / xs.length });
     }
     // チャットは歩きながらも書けるので、吹き出しも一緒に動かす
     if (key === this.shownSpeeches) {
@@ -136,7 +140,7 @@ export class Stage {
         setWho(bubble, member);
         return bubble;
       }),
-      ...(fine.length ? [fineBubble(fine.map((s) => s.member))] : []),
+      ...together.map(({ words, said }) => sharedBubble(words, said.map((s) => s.member))),
     );
     this.placeBubbles(anchors);
   }
@@ -179,9 +183,10 @@ function name(member: MemberId): HTMLElement {
   return node;
 }
 
-function fineBubble(members: readonly MemberId[]): HTMLElement {
+/** 何人かが同じことを言ったときの、1つの吹き出し */
+function sharedBubble(words: string, members: readonly MemberId[]): HTMLElement {
   const bubble = el('p', 'bubble fine');
-  bubble.append(...members.map(name), el('span', '', '順調です'));
+  bubble.append(...members.map(name), el('span', '', words));
   return bubble;
 }
 

@@ -126,7 +126,7 @@ describe('1週間のまとめ', () => {
   });
 
   test('いちばん長い理由。同じ長さなら5章の表で上にあるもの、なければ null', () => {
-    const none: Record<Cause, number> = { no_place: 0, unnoticed: 0, ignored: 0, confused: 0, no_chance: 0, stale: 0, unsaid: 0 };
+    const none: Record<Cause, number> = { no_place: 0, unnoticed: 0, ignored: 0, confused: 0, elsewhere: 0, no_chance: 0, stale: 0, unsaid: 0 };
     expect(longestCause(none)).toBeNull();
     expect(longestCause({ ...none, unsaid: 3, stale: 5 })).toBe('stale');
     expect(longestCause({ ...none, unsaid: 5, stale: 5, unnoticed: 5 })).toBe('unnoticed');
@@ -191,6 +191,7 @@ describe('ことば', () => {
     expect(say('confused', true)).toBe(
       'ボードごとに書いてあることが違い、どちらが本当かわかりませんでした',
     );
+    expect(say('elsewhere', true)).toBe('書いてありましたが、解ける人が見たのは別のボードでした');
   });
 
   test('仕様の例と同じ言い方になる', () => {
@@ -324,6 +325,9 @@ describe('こういうときには、この場', () => {
     expect(situationsOf({ ...none, overhead })).toEqual(['confused', 'duplicate']);
     const hidden = { ...none.hidden, confused: 4 };
     expect(situationsOf({ hidden, overhead })).toEqual(['confused', 'duplicate']);
+    // 抜け落ちの手がかりも「1枚にまとめる」なので、重ねて出さない
+    const lost = { ...none.hidden, elsewhere: 4 };
+    expect(situationsOf({ hidden: lost, overhead })).toEqual(['elsewhere', 'duplicate']);
   });
 
   test('その週の終わりに置いてあった場がわかる', () => {

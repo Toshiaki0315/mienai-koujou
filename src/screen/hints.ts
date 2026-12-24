@@ -47,6 +47,12 @@ export const HINTS: Readonly<Record<Situation, { when: string; hints: readonly H
       { tool: null, title: 'かんばんを1枚にまとめる', text: 'どれを見ればよいか、迷わなくなります' },
     ],
   },
+  elsewhere: {
+    when: 'かんばんが何枚もあり、片方にだけ書いてあるとき',
+    hints: [
+      { tool: null, title: 'かんばんを1枚にまとめる', text: '書く所と見る所が同じになり、抜け落ちにくくなります' },
+    ],
+  },
   stale: {
     when: 'ボードの更新や、見る習慣が止まっているとき',
     hints: [
@@ -65,7 +71,7 @@ export const HINTS: Readonly<Record<Situation, { when: string; hints: readonly H
     when: '困っていても、順調に見えるとき',
     hints: [
       use('kanban', '声に出さなくても、書けば伝わります'),
-      use('standup', 'かんばんの前で開くと、言い出しにくいことも話に出やすくなります'),
+      use('standup', 'かんばんの前で開くと、言い出しにくいことも話に出やすくなります。まわりを気にせず話せる部屋なら、なおさらです'),
     ],
   },
   duplicate: {
@@ -81,7 +87,8 @@ export const TOOL_GUIDE: readonly { tool: ToolId; good: string; careful: string 
   {
     tool: 'kanban',
     good: '困りごとや進みを、書いて残したいとき',
-    careful: '必要な人が通らない場所では伝わらない。会がないと、だんだん更新されなくなる',
+    careful:
+      '必要な人が通らない場所では伝わらない。会がないと、だんだん更新されなくなる。何枚もあると、片方にだけ書かれて抜け落ちる',
   },
   {
     tool: 'andon',
@@ -126,7 +133,9 @@ export function situationsOf({
   const causes: Situation[] = CAUSES.filter((c) => hidden[c] >= LONG_GAP_HOURS)
     .sort((a, b) => hidden[b] - hidden[a])
     .slice(0, MAX_CAUSES);
-  if (overhead.confusion > 0 && !causes.includes('confused')) causes.push('confused');
+  // 「1枚にまとめる」という手がかりは、1回だけ出す
+  const splits = causes.includes('confused') || causes.includes('elsewhere');
+  if (overhead.confusion > 0 && !splits) causes.push('confused');
   if (overhead.duplicate > 0) causes.push('duplicate');
   return causes;
 }

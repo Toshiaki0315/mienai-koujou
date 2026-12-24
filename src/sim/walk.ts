@@ -8,6 +8,7 @@ import {
   isAt,
   knows,
   learn,
+  leavesToOther,
   noticedBlockOf,
   sayOk,
   speakUp,
@@ -36,9 +37,10 @@ function passChance(state: GameState, member: MemberId, spot: SpotId): number {
 function updateOwnCard(hour: Hour, board: Board, member: MemberId): void {
   const { state, rng } = hour;
   const block = noticedBlockOf(state, member);
-  // ほかのボードにもう書いてあるなら、ここにも迷わず書く
+  // もうどれかのボードに書いてあるなら、隠すかどうかは迷わない。
+  // ただし、別のボードに書いたのなら、それで伝わったと思い、ここには書かないことがある
   if (block && isOnBoard(state.tools, block)) {
-    writeCard(hour, board, member, block);
+    if (!leavesToOther(hour, board, block)) writeCard(hour, board, member, block);
     return;
   }
   const tells =
@@ -80,6 +82,16 @@ function readCard(hour: Hour, board: Board, viewer: MemberId, about: MemberId): 
   return differs;
 }
 
+/** この時間に寄るボード。何枚かあれば、どれから寄るかはそのつど変わる */
+function boardsOnTheWay(hour: Hour, member: MemberId): Board[] {
+  const { state, rng } = hour;
+  if (helpOf(state, member)) return [];
+  const rest = state.tools.kanban.filter((board) => isAt(hour, member, board.spot));
+  const route: Board[] = [];
+  while (rest.length > 1) route.push(...rest.splice(Math.floor(rng.next() * rest.length), 1));
+  return [...route, ...rest];
+}
+
 /** 手順2 */
 export function walk(hour: Hour): void {
   const { state, rng } = hour;
@@ -90,14 +102,10 @@ export function walk(hour: Hour): void {
     );
   }
 
-  const { kanban } = state.tools;
-  const visits = kanban.map((board) => ({
-    board,
-    people: MEMBERS.filter((m) => !helpOf(state, m) && isAt(hour, m, board.spot)),
-  }));
+  const visits = MEMBERS.map((member) => ({ member, boards: boardsOnTheWay(hour, member) }));
 
-  for (const { board, people } of visits)
-    for (const member of people) {
+  for (const { member, boards } of visits)
+    for (const board of boards) {
       if (chance(rng, board.freshness)) {
         updateOwnCard(hour, board, member);
       } else {
@@ -106,14 +114,19 @@ export function walk(hour: Hour): void {
       }
     }
 
-  for (const { board, people } of visits)
-    for (const member of people) {
+  for (const { member, boards } of visits)
+    for (const board of boards) {
       const looks = chance(rng, board.freshness);
       const puzzledBy = new Set(
         looks ? MEMBERS.filter((about) => readCard(hour, board, member, about)) : [],
       );
       for (const block of state.blocks) {
-        if (block.status !== 'open' || !isWrittenOn(board, block)) continue;
+        if (block.status !== 'open' || !isOnBoard(state.tools, block)) continue;
+        if (!isWrittenOn(board, block)) {
+          // 見たボードには載っていない。書いてあるのは、別のボードだけ
+          if (looks && block.needs === member) block.overload = 'elsewhere';
+          continue;
+        }
         if (!looks) {
           if (block.needs === member) block.overlooked = true;
           continue;

@@ -38,7 +38,7 @@ import {
   type RecordLine,
   type Span,
 } from './script';
-import { actionLabel, san, TOOL_NAME } from './words';
+import { actionLabel, ELSEWHERE, san, TOOL_NAME } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
@@ -209,11 +209,12 @@ class ScriptWriter {
     for (const m of MEMBERS) this.go(m, meetingPlace(place, m), tick, tick + MEETING.gathered);
     const span = { from: tick + MEETING.gathered, to: tick + MEETING.speakTo };
     const spoke = find(hour, 'spoke');
-    for (const { member, issue } of spoke) {
-      this.cues.push({ type: 'speech', ...span, member, issue });
-      if (issue) this.record(tick, span.from, `${name}で、${san(member)}「${issue.text}」`);
+    for (const { member, issue, elsewhere } of spoke) {
+      this.cues.push({ type: 'speech', ...span, member, issue, elsewhere });
+      const words = elsewhere ? ELSEWHERE : issue?.text;
+      if (words) this.record(tick, span.from, `${name}で、${san(member)}「${words}」`);
     }
-    if (spoke.every((e) => !e.issue))
+    if (spoke.every((e) => !e.issue && !e.elsewhere))
       this.record(tick, span.from, `${name}は、全員が「順調です」`);
     for (const m of MEMBERS) {
       if (leaves(now, m) && !rings(now, m)) continue;

@@ -119,6 +119,72 @@ describe('ボードの食い違い（混乱）', () => {
   });
 });
 
+describe('片方のボードにだけ書いてあるとき（抜け）', () => {
+  /** 佐藤さんの困りごとは、2枚目の給茶機のボードにだけ書いてある。habits は、佐藤さんと田中さんが通る場所 */
+  function onlySecond(seed: number, habits: Record<'sato' | 'tanaka', SpotId[]>): GameState {
+    const state = calmGame(seed, 100);
+    for (const m of MEMBERS) state.members[m].habits = [];
+    Object.assign(state.members.sato, { habits: habits.sato });
+    Object.assign(state.members.tanaka, { habits: habits.tanaka });
+    const block = addOpenBlock(state, 'sato', 'tanaka', { noticed: true });
+    state.tools.kanban = [blankBoard('entrance', 0.95), blankBoard('tea', 0.95)];
+    const card = { cardsDone: 0, updatedAt: { day: 0, tick: 7 } };
+    state.tools.kanban[0]!.cards.sato = { ...card, status: 'ok', blockId: null };
+    state.tools.kanban[1]!.cards.sato = { ...card, status: 'stuck', blockId: block.id };
+    return state;
+  }
+  const isRed = (state: GameState, index: number) =>
+    state.tools.kanban[index]!.cards.sato!.blockId === 'sato-test';
+
+  test('別のボードに書いた人は、前を通っても、ここには書かずに済ませることが多い', () => {
+    const passed = SEEDS.map((seed) => playDay(onlySecond(seed, { sato: ['entrance'], tanaka: [] }), NONE));
+    const copied = passed.filter((s) => isRed(s, 0)).length;
+    expect(copied).toBeGreaterThan(20);
+    expect(copied).toBeLessThan(100);
+  });
+
+  test('朝会は1枚目の前で開くので、別のボードにだけ書いた困りごとは話に出にくい。札も古いまま残る', () => {
+    let left = 0;
+    for (const seed of SEEDS) {
+      const state = playDay(onlySecond(seed, { sato: [], tanaka: [] }), STANDUP);
+      const { events } = lastDay(state).ticks[0]!;
+      const isLeft = events.some((e) => e.type === 'said_elsewhere' && e.owner === 'sato');
+      expect(events.some((e) => e.type === 'said_at_standup')).toBe(!isLeft);
+      if (!isLeft) continue;
+      left++;
+      expect(events.some((e) => e.type === 'card_updated' && e.member === 'sato')).toBe(false);
+      expect(lastDay(state).ticks[0]!.hidden[0]).toMatchObject({ overload: 'elsewhere', onBoard: true });
+      // 言い出せなかったのではないので、伏せたことにはしない
+      expect(state.blocks[0]!.unsaid).toBe(false);
+    }
+    expect(left).toBeGreaterThan(150);
+    expect(left).toBeLessThan(200);
+  });
+
+  test('解ける人が見たのが別のボードなら、それが理由になる', () => {
+    const hours = SEEDS.flatMap((seed) =>
+      lastDay(playDay(onlySecond(seed, { sato: [], tanaka: ['entrance'] }), NONE)).ticks.flatMap((t) => t.hidden),
+    );
+    expect(hours.filter((h) => h.overload === 'elsewhere').length).toBeGreaterThan(hours.length / 2);
+  });
+
+  test('ボードが1枚だけなら、抜け落ちない', () => {
+    for (const seed of SEEDS) {
+      const state = playActions(seed, { 1: STANDUP, 2: board('tea') });
+      expect(countOf(state, 'said_elsewhere')).toBe(0);
+      const hidden = state.history.flatMap((d) => d.ticks.flatMap((t) => t.hidden));
+      expect(hidden.some((h) => h.overload)).toBe(false);
+    }
+  });
+
+  test('1枚にまとめると、別のボードにだけ書いてあったことは忘れる', () => {
+    const state = onlySecond(1, { sato: [], tanaka: [] });
+    state.blocks[0]!.overload = 'elsewhere';
+    const one = playDay(state, { type: 'remove', tool: 'kanban', from: 'entrance' });
+    expect(lastDay(one).ticks[0]!.hidden[0]).toMatchObject({ overload: null, onBoard: true });
+  });
+});
+
 describe('知らせが多すぎるとき（無視）', () => {
   /** 佐藤さんが、席の横のあんどんを鳴らせる工場 */
   const ring = (seed: number, more: SpotId[], chat = false) => {
