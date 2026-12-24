@@ -110,8 +110,8 @@ describe('1週間のまとめ', () => {
     state.history = playDays(calmGame(), 5).history;
     const played = playDays(state, 5);
     const { gaps, troubles } = reviewWeek(played, 2);
-    expect(troubles[0]).toMatchObject({ since: { day: 5, tick: 6 }, end: 'alone', hiddenHours: 24 });
-    expect(gaps[0]).toMatchObject({ member: 'sato', from: 0, to: 24 });
+    expect(troubles[0]).toMatchObject({ since: { day: 5, tick: 6 }, end: 'alone', hiddenHours: 28 });
+    expect(gaps[0]).toMatchObject({ member: 'sato', from: 0, to: 28 });
     expect(gapSentence(gaps[0]!, 2)).toBe(
       '先週の金曜16時から佐藤さんは止まっていました。伝える場がありませんでした',
     );

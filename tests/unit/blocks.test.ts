@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { createGame, playDay } from '../../src/sim';
+import { BALANCE } from '../../src/sim/balance';
 import { hiddenCause } from '../../src/sim/hidden';
 import type { Block, GameState, Moment } from '../../src/sim/types';
 import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS } from './helpers';
@@ -7,14 +8,14 @@ import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, 
 const hoursBetween = (from: Moment, to: Moment) => (to.day - from.day) * 8 + (to.tick - from.tick);
 
 describe('自力での解決', () => {
-  test('誰も来なければ、止まってから24時間で解ける', () => {
+  test('誰も来なければ、止まってから28時間で解ける', () => {
     const solved = SEEDS.flatMap((s) => playDays(createGame(s), 10).blocks).filter(
       (b) => b.status === 'solved',
     );
     expect(solved.length).toBeGreaterThan(100);
     for (const b of solved) {
       expect(b.solvedBy).toBe('alone');
-      expect(hoursBetween(b.startedAt!, b.solvedAt!)).toBe(24);
+      expect(hoursBetween(b.startedAt!, b.solvedAt!)).toBe(BALANCE.selfSolveHours);
     }
   });
 
@@ -23,7 +24,7 @@ describe('自力での解決', () => {
     addOpenBlock(state, 'sato', 'tanaka');
     state.members.sato.debt = 2;
     const [block] = playDays(state, 4).blocks;
-    expect(hoursBetween(block!.startedAt!, block!.solvedAt!)).toBe(26);
+    expect(hoursBetween(block!.startedAt!, block!.solvedAt!)).toBe(BALANCE.selfSolveHours + 2);
   });
 
   test('8時間以上止まっている人は、夕方に信頼が3下がる', () => {
@@ -82,6 +83,7 @@ describe('見えていない理由の判定順', () => {
     evening: false,
     chat: null,
     progress: false,
+    retro: false,
   };
   const board = (blockId: string | null): Tools => ({
     ...nothing,
@@ -89,14 +91,13 @@ describe('見えていない理由の判定順', () => {
       {
         ...blankBoard('tea'),
         cards: {
-        sato: {
-          status: blockId ? 'stuck' : 'ok',
-          cardsDone: 0,
-          blockId,
-          updatedAt: { day: 1, tick: 1 },
-        },
-        tanaka: null,
-        suzuki: null,
+          ...blankBoard('tea').cards,
+          sato: {
+            status: blockId ? 'stuck' : 'ok',
+            cardsDone: 0,
+            blockId,
+            updatedAt: { day: 1, tick: 1 },
+          },
         },
       },
     ],

@@ -1,6 +1,6 @@
 import './style.css';
 import { checkMember, createGame, getResult, playDay } from './sim';
-import { BALANCE } from './sim/balance';
+import { BALANCE, MEMBERS } from './sim/balance';
 import { button, el } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
@@ -48,12 +48,12 @@ function showStart(): void {
     el(
       'p',
       '',
-      '検査自動化プロジェクトの稼働開始まで、あと10日。メンバーは3人、カードは1人5枚です。',
+      `検査自動化プロジェクトの稼働開始まで、あと10日。メンバーは3つの部署から2人ずつの${MEMBERS.length}人、カードは1人${BALANCE.cardsPerMember}枚です。`,
     ),
     el(
       'p',
       '',
-      'あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。',
+      `あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。1日の朝に、${BALANCE.morningLimit}つまで変えられます。`,
     ),
     start,
     el('p', 'seed', `工場の番号：${seed}`),
@@ -67,9 +67,9 @@ function play(seed: number): void {
 
   const morning = (): void => {
     show(screen.root);
-    screen.showMorning(publicMorning(state), (action) => {
+    screen.showMorning(publicMorning(state), (actions) => {
       const { day } = state;
-      state = playDay(state, action);
+      state = playDay(state, actions);
       screen.playDay(publicDay(state, day), {
         onCheck(member, tick) {
           const checked = checkMember(state, member, tick);

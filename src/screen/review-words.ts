@@ -26,6 +26,7 @@ export const CAUSE_LABEL: Readonly<Record<Cause, string>> = {
 export const OVERHEAD_LABEL: Readonly<Record<OverheadKind, string>> = {
   standup: '朝会',
   evening: '夕会',
+  retro: 'ふりかえり',
   gather: '会の場所まで集まる',
   kanban: 'ボードの更新',
   confusion: 'ボードの食い違いを確かめる',

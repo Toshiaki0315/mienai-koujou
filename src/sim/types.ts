@@ -1,19 +1,23 @@
 // シミュレーションと画面のあいだの約束。画面と合格テストはこの型だけを頼りにする。
 // 項目を足すのは自由。名前や意味を変えるときは SPEC.md も直す。
 
-export type MemberId = 'sato' | 'tanaka' | 'suzuki';
+/** 部署。製造、情報システム、品質保証 */
+export type DeptId = 'line' | 'it' | 'qa';
+
+/** 各部署に2人ずつ */
+export type MemberId = 'sato' | 'takahashi' | 'tanaka' | 'ito' | 'suzuki' | 'watanabe';
 
 /** 場所に置く場。何か所にも置ける */
 export type SpotTool = 'kanban' | 'andon';
 /** 場所のない場。朝会、夕会、チャット、進み具合表。始めるか、やめるかだけ */
 export type HabitTool = 'standup' | 'evening' | 'chat' | 'progress';
-/** 置ける「場」 */
-export type ToolId = SpotTool | HabitTool;
+/** 置ける「場」。ふりかえりは、開いた日に1回だけ行う */
+export type ToolId = SpotTool | HabitTool | 'retro';
 
-/** 場を置ける場所。entrance / corridor / tea は共用、line / itdesk / lab は各自の席の横 */
+/** 場を置ける場所。entrance / corridor / tea は共用、line / itdesk / lab は各部署の席の横 */
 export type SpotId = 'entrance' | 'corridor' | 'tea' | 'line' | 'itdesk' | 'lab' | 'meeting';
 
-/** 朝の操作。1日に1つだけ */
+/** 朝の操作。1日にできる数は、GameState の morningLimit まで */
 export type MorningAction =
   | { type: 'none' }
   | { type: 'place'; tool: SpotTool; spot: SpotId }
@@ -22,7 +26,9 @@ export type MorningAction =
   | { type: 'add'; tool: SpotTool; spot: SpotId }
   /** from は今ある場所。2つ以上あるときは、どれのことかを必ず示す */
   | { type: 'move'; tool: SpotTool; spot: SpotId; from?: SpotId }
-  | { type: 'remove'; tool: ToolId; from?: SpotId };
+  | { type: 'remove'; tool: SpotTool | HabitTool; from?: SpotId }
+  /** 今日の終わりに、会議室でふりかえりを開く */
+  | { type: 'hold'; tool: 'retro' };
 
 /** day は 1 から 10、tick は 0（9時台）から 7（17時台） */
 export interface Moment {
@@ -52,6 +58,7 @@ export type OverheadKind =
   | 'kanban' // ボードの更新
   | 'duplicate' // 場が3つ以上あるときの二重記入
   | 'evening' // 夕会そのもの
+  | 'retro' // ふりかえり
   | 'chat' // チャットを追う、書き込みで手が止まる
   | 'progress' // 進み具合表を付ける
   | 'confusion' // ボードの食い違いを確かめる
@@ -119,6 +126,8 @@ export type SimEvent =
   | { type: 'chat_posted'; blockId: string; owner: MemberId }
   /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
+  /** ふりかえりを開いた。次の朝から、できる操作が1つ増える */
+  | { type: 'retro_held' }
   | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
   | { type: 'solved'; blockId: string; owner: MemberId; by: 'help' | 'alone' }
   | { type: 'card_done'; member: MemberId; card: number };
@@ -154,12 +163,13 @@ export interface TickLog {
 
 export interface DayLog {
   day: number;
-  action: MorningAction;
+  /** 朝の操作。した順。何もしなければ空 */
+  actions: MorningAction[];
   /** 近くで確かめた相手。確かめなければ null */
   check: { member: MemberId; tick: number } | null;
   /** 8時間ぶん */
   ticks: TickLog[];
-  /** 3人の合計時間 */
+  /** 全員の合計時間 */
   overhead: Record<OverheadKind, number>;
 }
 
@@ -167,6 +177,8 @@ export interface GameState {
   seed: number;
   /** 次に始まる日。1 から 10。11 なら終了 */
   day: number;
+  /** 1日の朝にできる操作の数。ふりかえりを開くたびに1つ増える */
+  morningLimit: number;
   tools: {
     /** 置いた順。朝会と夕会は、1枚目の前で開く */
     kanban: Board[];
@@ -176,6 +188,8 @@ export interface GameState {
     /** attention は、書き込みに気づく確率。日がたつほど下がる */
     chat: { attention: number } | null;
     progress: boolean;
+    /** 今日、ふりかえりを開くか。1日が終わると false に戻る */
+    retro: boolean;
   };
   members: Record<MemberId, MemberState>;
   blocks: Block[];
@@ -191,7 +205,7 @@ export interface MemberState {
   trust: number;
 
   // ここから下はシミュレーションの内部用。昼の画面では使わない
-  /** カード5枚それぞれにかかる時間 */
+  /** カードそれぞれにかかる時間 */
   cardHours: number[];
   /** 今のカードを進めた時間 */
   progress: number;
@@ -220,7 +234,7 @@ export interface CheckReport {
 }
 
 export interface GameResult {
-  /** 0 から 15 */
+  /** 0 から 18 */
   cardsDone: number;
   onTime: boolean;
   /** 自走度。0 から 1 */

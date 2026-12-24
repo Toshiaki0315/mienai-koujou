@@ -4,14 +4,18 @@ import { MEMBERS } from '../sim/balance';
 import type { MemberId, SpotId } from '../sim/types';
 import { MAX_ZOOM } from './camera';
 import type { BoardView, Footprints } from './evening';
-import { COLS, footprintPoint, ROWS, SEAT, SPOT, type Point } from './layout';
-import type { Cue, Focus, Pose } from './script';
+import { CHAIRS, COLS, footprintPoint, ROWS, SEAT, SPOT, type Point } from './layout';
+import type { Cue, Focus, Knot, Pose, Trail } from './script';
 import { MEMBER_NAME } from './words';
 
+/** 部署ごとに近い色合い、同じ部署の2人は濃さで分ける。足あとは色だけなので、色覚の違いがあっても見分けられる組にした */
 export const MEMBER_COLOR: Readonly<Record<MemberId, string>> = {
-  sato: '#c07a12',
-  tanaka: '#2367a5',
-  suzuki: '#8b3a72',
+  sato: '#c48225',
+  takahashi: '#7b4c00',
+  tanaka: '#2043a3',
+  ito: '#3496ef',
+  suzuki: '#811968',
+  watanabe: '#d066b1',
 };
 
 const COLOR = {
@@ -48,10 +52,10 @@ export interface Scene {
   chat: boolean;
   progress: boolean;
   cues: readonly Cue[];
-  /** 助け合いの見せ場。ほかのときは、どれも null */
+  /** 助け合いの見せ場。何組かが同時に助け合うこともある */
   focus: Focus | null;
-  trail: { member: MemberId; points: readonly Point[] } | null;
-  knot: { point: Point; progress: number } | null;
+  trails: readonly Trail[];
+  knots: readonly Knot[];
   /** 0 から 8 の時刻。動きの調子をとるのに使う */
   time: number;
 }
@@ -97,7 +101,7 @@ export class Floor {
       drawAndon(ctx, SPOT[spot], progress, scene.boards.some((b) => b.spot === spot));
     }
 
-    const { poses, focus, trail, knot } = scene;
+    const { poses, focus, trails, knots } = scene;
     const size = this.personSize();
     const drawMembers = (members: readonly MemberId[]) => {
       const people = poses
@@ -111,18 +115,18 @@ export class Floor {
       for (const item of [...people, ...desks].sort((a, b) => a.y - b.y)) item.draw();
     };
 
-    // 見せ場では、2人と2人の席だけを明るく残す
-    const isLit = (m: MemberId) => m === focus?.helper || m === focus?.owner;
+    // 見せ場では、助け合う人と、その席だけを明るく残す
+    const isLit = (m: MemberId) => focus?.members.has(m) ?? false;
     if (focus) {
       drawMembers(MEMBERS.filter((m) => !isLit(m)));
       ctx.globalAlpha = focus.amount * 0.3;
       box(ctx, -0.5, -0.5, COLS, ROWS, COLOR.ink);
       ctx.globalAlpha = 1;
-      if (trail) drawTrail(ctx, trail, focus.amount, this.printSize());
+      for (const trail of trails) drawTrail(ctx, trail, focus.amount, this.printSize());
     }
     drawMembers(focus ? MEMBERS.filter(isLit) : MEMBERS);
     if (!poses) return;
-    if (knot) drawKnot(ctx, knot, scene.time, size);
+    for (const knot of knots) drawKnot(ctx, knot, scene.time, size);
     for (const cue of scene.cues) drawMark(ctx, cue, poses, scene.time, size);
   }
 
@@ -211,11 +215,9 @@ function drawRoom(ctx: Ctx): void {
   stroke(ctx, [[15.12, 0.68], [15.12, 0.4], [14.95, 0.28]], COLOR.ink, 0.08);
 
   // 会議室の机といす
-  for (const y of [0.15, 0.8, 1.45]) {
-    disc(ctx, 0.02, y, 0.17, COLOR.wall);
-    disc(ctx, 1.28, y, 0.17, COLOR.wall);
-  }
-  box(ctx, 0.2, -0.1, 0.9, 1.8, COLOR.deskTop, 0.14);
+  for (const { x, y } of CHAIRS) disc(ctx, x, y, 0.17, COLOR.wall);
+  box(ctx, -0.32, 0.72, 2.04, 0.68, COLOR.desk, 0.14);
+  box(ctx, -0.32, 0.72, 2.04, 0.56, COLOR.deskTop, 0.14);
 
   // 入口の扉、通路の植木、給茶機
   box(ctx, -0.5, 2.6, 0.14, 1.3, COLOR.machineDark);
@@ -264,13 +266,15 @@ function drawBoard(ctx: Ctx, { spot, cards, fades }: BoardView, shared: boolean)
   stroke(ctx, [[x + 0.38, at.y - 0.3], [x + 0.38, at.y + 0.42]], COLOR.ink, 0.07);
   box(ctx, x - 0.56, at.y - 0.5, 1.12, 0.7, COLOR.ink, 0.06);
   box(ctx, x - 0.51, at.y - 0.45, 1.02, 0.6, COLOR.paper, 0.04);
+  // 部署ごとに1列、同じ部署の2人は上下に並べる
   MEMBERS.forEach((m, i) => {
     const card = cards[m];
-    const left = x - 0.45 + i * 0.315;
-    box(ctx, left, at.y - 0.39, 0.27, 0.07, MEMBER_COLOR[m]);
+    const left = x - 0.45 + Math.floor(i / 2) * 0.315;
+    const top = at.y - 0.42 + (i % 2) * 0.28;
+    box(ctx, left, top, 0.27, 0.06, MEMBER_COLOR[m]);
     if (!card) return;
     ctx.globalAlpha = 1 - fades[m] * 0.65;
-    box(ctx, left, at.y - 0.29, 0.27, 0.36, COLOR[card.status], 0.03);
+    box(ctx, left, top + 0.07, 0.27, 0.17, COLOR[card.status], 0.03);
     ctx.globalAlpha = 1;
   });
 }
@@ -314,7 +318,7 @@ function drawAndon(ctx: Ctx, at: Point, ringing: number | null, shared: boolean)
 /** 助けに行く人が、歩いたところに残す足あと。左右を交互に置く */
 function drawTrail(
   ctx: Ctx,
-  { member, points }: NonNullable<Scene['trail']>,
+  { member, points }: Trail,
   amount: number,
   size: number,
 ): void {
@@ -357,7 +361,7 @@ function markOffset({ y }: Point, size: number, reach: number, side: -1 | 1): Po
 /** 2人のあいだの、もつれた糸。助け合いが進むほど、ほどけていく */
 function drawKnot(
   ctx: Ctx,
-  { point, progress }: NonNullable<Scene['knot']>,
+  { point, progress }: Knot,
   time: number,
   size: number,
 ): void {
@@ -374,9 +378,9 @@ function drawKnot(
   ctx.save();
   ctx.translate(point.x, point.y + 0.35);
   ctx.scale(size, size);
-  const { x, y } = markOffset(point, size, 0.33, -1);
-  // 横に出すときは、助ける人（いちばん上の列では左に立つ）の、さらに外側にする
-  ctx.translate(x && x - 0.5 / size - 0.25, y);
+  const { x, y } = markOffset(point, size, 0.33, 1);
+  // 横に出すときは、右に立つ助ける人の、さらに外側にする
+  ctx.translate(x && x + 0.5 / size + 0.25, y);
   stroke(ctx, points, COLOR.paper, 0.15);
   stroke(ctx, points, COLOR.ink, 0.06);
   ctx.restore();

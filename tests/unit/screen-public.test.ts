@@ -69,7 +69,7 @@ describe('昼の画面に渡すもの', () => {
       import: 'default',
       eager: true,
     });
-    const harmless = ['HabitTool', 'MemberId', 'Moment', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
+    const harmless = ['DeptId', 'HabitTool', 'MemberId', 'Moment', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない

@@ -1,7 +1,6 @@
 // 朝の操作。SPEC.md 4.3
 
-import { BALANCE, MEMBERS } from './balance';
-import { forEachMember } from './create';
+import { BALANCE, forEachMember, MEMBERS } from './balance';
 import type {
   DayLog,
   GameState,
@@ -96,8 +95,18 @@ function applyToSpot(
   if (tool === 'kanban') forgetBoardVisits(state);
 }
 
-/** 朝の操作を state に反映する。できない操作なら例外 */
-export function applyAction(
+/** 朝の操作を、した順に state に反映する。できない操作か、多すぎるなら例外 */
+export function applyActions(
+  state: GameState,
+  overhead: DayLog['overhead'],
+  actions: readonly MorningAction[],
+): void {
+  if (actions.length > state.morningLimit)
+    throw new Error(`今朝できる操作は${state.morningLimit}つまでです`);
+  for (const action of actions) applyAction(state, overhead, action);
+}
+
+function applyAction(
   state: GameState,
   overhead: DayLog['overhead'],
   action: MorningAction,
@@ -109,6 +118,11 @@ export function applyAction(
   }
 
   const { tools } = state;
+  if (action.type === 'hold') {
+    if (tools.retro) throw new Error('ふりかえりは、1日に1回までです');
+    tools.retro = true;
+    return;
+  }
   const { tool } = action;
   const starts = action.type === 'place';
   if (Boolean(tools[tool]) === starts)

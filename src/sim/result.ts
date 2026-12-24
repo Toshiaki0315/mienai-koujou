@@ -15,7 +15,7 @@ function rankOf(result: Omit<GameResult, 'rank'>): GameResult['rank'] {
 export function getResult(state: GameState): GameResult {
   const cardsDone = MEMBERS.reduce((sum, m) => sum + state.members[m].cardsDone, 0);
   const operatedDays = state.history
-    .filter((log) => log.action.type !== 'none' || log.check)
+    .filter((log) => log.actions.length > 0 || log.check)
     .map((log) => log.day);
   const started = state.blocks.filter((b) => b.status !== 'future');
   const selfRun = started.filter(

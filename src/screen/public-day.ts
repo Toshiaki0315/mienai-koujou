@@ -3,7 +3,7 @@
 // 実態（止まっているか、信頼、見えていない時間、block_started、card_done、自力で解けたこと）は、
 // ここより先へ渡さない。
 
-import { BALANCE, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
 import type {
   BoardCard,
   DayLog,
@@ -32,7 +32,7 @@ export interface PlacedBoard {
   cards: PublicBoard;
 }
 
-/** 3人で集まる場 */
+/** 全員で集まって、1人ずつ話す場 */
 export type MeetingId = 'standup' | 'evening';
 
 export interface HelpPair {
@@ -62,6 +62,8 @@ export interface PublicHour {
   people: Record<MemberId, { passed: SpotId[]; stoodUp: boolean }>;
   /** この時間に開く会。なければ null */
   meeting: MeetingId | null;
+  /** この時間に、会議室でふりかえりを開くか */
+  retro: boolean;
   events: PublicEvent[];
 }
 
@@ -73,6 +75,8 @@ export interface PublicTools {
   evening: boolean;
   chat: boolean;
   progress: boolean;
+  /** 今日、ふりかえりを開くか */
+  retro: boolean;
 }
 
 export const NO_TOOLS: PublicTools = {
@@ -82,20 +86,24 @@ export const NO_TOOLS: PublicTools = {
   evening: false,
   chat: false,
   progress: false,
+  retro: false,
 };
 
 /** 朝、操作を選ぶときに見えているもの */
 export interface PublicMorning {
   day: number;
+  /** 今朝できる操作の数 */
+  limit: number;
   tools: PublicTools;
   boards: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
-  help: HelpPair | null;
+  helps: readonly HelpPair[];
 }
 
 export interface PublicDay {
   day: number;
-  action: MorningAction;
+  /** 朝の操作。した順 */
+  actions: readonly MorningAction[];
   /** 近くで確かめた相手と時間 */
   check: { member: MemberId; tick: number } | null;
   /** 朝に何かをした日か、近くで確かめた日 */
@@ -104,11 +112,13 @@ export interface PublicDay {
   /** 朝の操作のあとのボード。置いた順 */
   boardsAtStart: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
-  helpAtStart: HelpPair | null;
+  helpsAtStart: readonly HelpPair[];
   hours: PublicHour[];
 }
 
-const emptyBoard = (): PublicBoard => ({ sato: null, tanaka: null, suzuki: null });
+const emptyBoard = (): PublicBoard => forEachMember(() => null);
+
+export const isSamePair = (a: HelpPair, b: HelpPair) => a.helper === b.helper && a.owner === b.owner;
 
 /** 動かすか外すのは、置いた順の何番目か。1つだけなら from はないことがある */
 const whichOne = (spots: readonly SpotId[], from: SpotId | undefined) =>
@@ -116,6 +126,7 @@ const whichOne = (spots: readonly SpotId[], from: SpotId | undefined) =>
 
 export function toolsAfter(tools: PublicTools, action: MorningAction): PublicTools {
   if (action.type === 'none') return tools;
+  if (action.type === 'hold') return { ...tools, retro: true };
   const { tool } = action;
   if (tool !== 'kanban' && tool !== 'andon') return { ...tools, [tool]: action.type === 'place' };
   const spots = tools[tool];
@@ -210,21 +221,21 @@ function publicEvents(
 }
 
 /** 記録を1日目から順にたどり、日ごとに見せてよい形にする */
-function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMorning> {
+function* replay({ history, blocks, morningLimit }: GameState): Generator<PublicDay, PublicMorning> {
   const issues = assignIssues(blocks);
   let tools = NO_TOOLS;
   let boards: readonly PlacedBoard[] = [];
-  let help: HelpPair | null = null;
+  let helps: readonly HelpPair[] = [];
 
   const hoursOf = (log: DayLog) =>
     log.ticks.map(
       ({ members, events }, tick): PublicHour => ({
-        people: {
-          sato: { passed: members.sato.passed, stoodUp: members.sato.stoodUp },
-          tanaka: { passed: members.tanaka.passed, stoodUp: members.tanaka.stoodUp },
-          suzuki: { passed: members.suzuki.passed, stoodUp: members.suzuki.stoodUp },
-        },
+        people: forEachMember((m) => ({
+          passed: members[m].passed,
+          stoodUp: members[m].stoodUp,
+        })),
         meeting: meetingAt(tools, tick),
+        retro: tools.retro && tick === BALANCE.retro.tick,
         events: publicEvents(
           events,
           { day: log.day, tick },
@@ -236,26 +247,28 @@ function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMor
     );
 
   for (const log of history) {
-    tools = toolsAfter(tools, log.action);
-    boards = boardsAfter(boards, log.action);
+    tools = log.actions.reduce(toolsAfter, tools);
+    boards = log.actions.reduce(boardsAfter, boards);
     const hours = hoursOf(log);
     yield {
       day: log.day,
-      action: log.action,
+      actions: log.actions,
       check: log.check,
-      operated: log.action.type !== 'none' || log.check !== null,
+      operated: log.actions.length > 0 || log.check !== null,
       tools,
       boardsAtStart: boards,
-      helpAtStart: help,
+      helpsAtStart: helps,
       hours,
     };
     for (const e of hours.flatMap((h) => h.events)) {
       if (e.type === 'wrote') boards = boardsWith(boards, e);
-      if (e.type === 'went_to_help') help = { helper: e.helper, owner: e.owner };
-      if (e.type === 'solved_together') help = null;
+      if (e.type === 'went_to_help') helps = [...helps, { helper: e.helper, owner: e.owner }];
+      if (e.type === 'solved_together') helps = helps.filter((h) => !isSamePair(h, e));
     }
+    // ふりかえりは、開いた日だけ
+    tools = { ...tools, retro: false };
   }
-  return { day: history.length + 1, tools, boards, help };
+  return { day: history.length + 1, limit: morningLimit, tools, boards, helps };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

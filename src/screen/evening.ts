@@ -1,6 +1,6 @@
 // 夕方の画面で見せるもの（SPEC.md 7.5）
 
-import { BALANCE, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember } from '../sim/balance';
 import type { MemberId, Moment, SpotId } from '../sim/types';
 import { ALL_SPOTS } from './morning';
 import type { PlacedBoard, PublicDay } from './public-day';
@@ -12,10 +12,7 @@ export function footprintsOf(view: PublicDay): Footprints {
   const count = (spot: SpotId, member: MemberId) =>
     view.hours.filter((h) => h.people[member].passed.includes(spot)).length;
   return Object.fromEntries(
-    ALL_SPOTS.map((spot) => [
-      spot,
-      { sato: count(spot, 'sato'), tanaka: count(spot, 'tanaka'), suzuki: count(spot, 'suzuki') },
-    ]),
+    ALL_SPOTS.map((spot) => [spot, forEachMember((m) => count(spot, m))]),
   ) as Footprints;
 }
 
@@ -35,11 +32,10 @@ export interface BoardView extends PlacedBoard {
 }
 
 export const withFades = (boards: readonly PlacedBoard[], now: Moment): BoardView[] =>
-  boards.map((board) => {
-    const fades = { sato: 0, tanaka: 0, suzuki: 0 };
-    for (const m of MEMBERS) {
+  boards.map((board) => ({
+    ...board,
+    fades: forEachMember((m) => {
       const card = board.cards[m];
-      if (card) fades[m] = fadeOf(card.updatedAt, now);
-    }
-    return { ...board, fades };
-  });
+      return card ? fadeOf(card.updatedAt, now) : 0;
+    }),
+  }));

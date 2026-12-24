@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { checkMember, getResult, playDay } from '../../src/sim';
+import { BALANCE, MEMBERS } from '../../src/sim/balance';
 import type { DayLog, GameState } from '../../src/sim/types';
 import { addOpenBlock, calmGame, lastDay, NONE, playDays, STANDUP } from './helpers';
 
@@ -51,9 +52,10 @@ describe('評価', () => {
   /** cards 枚終わり、operated の日だけ操作した10日間。helpedOn の日に1件ずつ助け合いで解けた */
   function finished(cards: number, operated: number[], helpedOn: number[] = []): GameState {
     const state = calmGame();
-    state.members.sato.cardsDone = Math.min(5, cards);
-    state.members.tanaka.cardsDone = Math.min(5, Math.max(0, cards - 5));
-    state.members.suzuki.cardsDone = Math.max(0, cards - 10);
+    const each = BALANCE.cardsPerMember;
+    MEMBERS.forEach((m, i) => {
+      state.members[m].cardsDone = Math.min(each, Math.max(0, cards - i * each));
+    });
     for (const day of helpedOn)
       addOpenBlock(state, 'sato', 'tanaka', {
         status: 'solved',
@@ -63,24 +65,24 @@ describe('評価', () => {
     const template = lastDay(playDay(calmGame(), NONE));
     state.history = Array.from({ length: 10 }, (_, i): DayLog => {
       const day = i + 1;
-      return { ...template, day, action: operated.includes(day) ? STANDUP : NONE };
+      return { ...template, day, actions: operated.includes(day) ? [STANDUP] : [] };
     });
     state.day = 11;
     return state;
   }
 
   test.each<[string, GameState, string]>([
-    ['間に合い、第2週に操作していない', finished(15, [1, 5]), 'S'],
-    ['間に合い、自走度が0.5', finished(15, [6], [6, 7]), 'A'],
-    ['間に合い、自走度が0.5未満', finished(15, [6], [6]), 'B'],
-    ['間に合わず、12枚', finished(12, []), 'C'],
-    ['間に合わず、11枚', finished(11, []), 'D'],
+    ['間に合い、第2週に操作していない', finished(18, [1, 5]), 'S'],
+    ['間に合い、自走度が0.5', finished(18, [6], [6, 7]), 'A'],
+    ['間に合い、自走度が0.5未満', finished(18, [6], [6]), 'B'],
+    ['間に合わず、15枚', finished(15, []), 'C'],
+    ['間に合わず、14枚', finished(14, []), 'D'],
   ])('%s', (_, state, rank) => {
     expect(getResult(state).rank).toBe(rank);
   });
 
   test('近くで確かめた日も、操作した日に数える', () => {
-    const state = finished(15, [1]);
+    const state = finished(18, [1]);
     state.history[7]!.check = { member: 'sato', tick: 0 };
     expect(getResult(state)).toMatchObject({ operatedDays: [1, 8], selfRunRate: 0 });
   });

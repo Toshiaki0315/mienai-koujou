@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { BALANCE, MEMBERS } from '../../src/sim/balance';
-import type { DayLog } from '../../src/sim/types';
+import type { DayLog, MemberId } from '../../src/sim/types';
 import { cameraAt, MAX_ZOOM, WIDE } from '../../src/screen/camera';
 import { besideSeatOf, COLS, ROWS, SEAT, standingPoint, type Point } from '../../src/screen/layout';
 import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
@@ -10,9 +10,9 @@ import { publicDay } from '../../src/screen/public-day';
 import {
   cuesAt,
   focusAt,
-  knotAt,
+  knotsAt,
   poseAt,
-  trailAt,
+  trailsAt,
   writeScript,
   type DayScript,
 } from '../../src/screen/script';
@@ -22,10 +22,13 @@ import { CROWDED, playActions } from './helpers';
 const GAMES = [PLAYERS.facilitator, PLAYERS.everything, PLAYERS.mover, PLAYERS.kanbanOnly].flatMap(
   (player) => [1, 2, 3, 4, 5, 6].map((seed) => playThrough(player, seed)),
 ).concat(Object.values(CROWDED).flatMap((a) => [1, 2, 3].map((seed) => playActions(seed, a))));
-const PLAYED: { log: DayLog; script: DayScript; meetings: number[] }[][] = GAMES.map((state) =>
+const PLAYED: { log: DayLog; script: DayScript; meetings: { from: number; to: number }[] }[][] = GAMES.map((state) =>
   state.history.map((log) => {
     const view = publicDay(state, log.day);
-    const meetings = view.hours.flatMap(({ meeting }, tick) => (meeting ? [tick] : []));
+    // 会やふりかえりで、席を離れているあいだ
+    const meetings = view.hours.flatMap(({ meeting, retro }, tick) =>
+      meeting ? [{ from: tick, to: tick + 0.8 }] : retro ? [{ from: tick, to: tick + 0.91 }] : [],
+    );
     return { log, script: writeScript(view), meetings };
   }),
 );
@@ -37,6 +40,12 @@ const DEPARTURES = DAYS.flatMap(({ script }) =>
   ),
 );
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+/** その2人のあいだにある糸 */
+const knotOf = (script: DayScript, { helper, owner }: { helper: MemberId; owner: MemberId }, time: number) => {
+  const [a, b] = [helper, owner].map((m) => poseAt(script, m, time).point);
+  const middle = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
+  return knotsAt(script, time).find((k) => Math.abs(k.point.x - middle.x) < 0.1 && Math.abs(k.point.y - middle.y) < 1);
+};
 const times = (script: DayScript, step: number) =>
   Array.from({ length: Math.floor(script.end / step) + 1 }, (_, i) => i * step);
 
@@ -44,7 +53,9 @@ describe('助けに行くところ', () => {
   test('「！」が出てから一拍おき、立ち止まって相手のほうを見てから歩き出す', () => {
     expect(DEPARTURES.length).toBeGreaterThan(100);
     for (const { script, help, leaveAt } of DEPARTURES) {
-      const alert = script.cues.find((c) => c.type === 'alert' && c.from === help.from);
+      const alert = script.cues.find(
+        (c) => c.type === 'alert' && c.from === help.from && c.member === help.helper,
+      );
       expect(alert).toMatchObject({ member: help.helper });
       expect(leaveAt - help.from).toBeGreaterThan(0.049);
       const before = poseAt(script, help.helper, leaveAt - 0.001);
@@ -55,13 +66,24 @@ describe('助けに行くところ', () => {
   });
 
   test('ゆっくりになるのは、歩き出してから着くまで。速さによらず、ちょうど1.5秒', () => {
+    let alone = 0;
     for (const { script, help, leaveAt } of DEPARTURES) {
-      expect(script.slow).toContainEqual({ from: leaveAt, to: help.arriveAt });
+      const span = script.slow.find((s) => s.from <= leaveAt && help.arriveAt <= s.to)!;
+      expect(span).toBeDefined();
       const { point } = poseAt(script, help.helper, help.arriveAt);
       expect(distance(point, standingPoint(besideSeatOf(help.owner, help.helper)))).toBeLessThan(1e-9);
+      // 何組かが重なって動くときは、まとめて1つのゆっくりにする
+      if (script.helps.some((h) => h !== help && h.leaveAt! < span.to && h.arriveAt > span.from))
+        continue;
+      alone++;
       for (const speed of [1, 2] as const)
         expect(advance(script.slow, leaveAt, HELP_SECONDS, speed, script.end)).toBeCloseTo(help.arriveAt);
     }
+    expect(alone).toBeGreaterThan(100);
+    for (const { script } of DAYS)
+      script.slow.slice(1).forEach(({ from }, i) => {
+        expect(from).toBeGreaterThanOrEqual(script.slow[i]!.to);
+      });
   });
 
   test('あんどんで知ったときは、鳴る前に「！」を出さない', () => {
@@ -82,10 +104,13 @@ describe('助けに行くところ', () => {
 
   test('足あとは、助けに行く人の道だけに、歩いた分だけ残る', () => {
     for (const { script, help, leaveAt } of DEPARTURES) {
-      expect(trailAt(script, leaveAt - 0.01)?.points ?? []).toHaveLength(0);
-      const half = trailAt(script, (leaveAt + help.arriveAt) / 2)!;
-      const all = trailAt(script, help.arriveAt)!;
-      expect(all.member).toBe(help.helper);
+      const trailOf = (time: number) =>
+        trailsAt(script, time).find((t) => t.member === help.helper);
+      expect(trailOf(leaveAt - 0.01)?.points ?? []).toHaveLength(0);
+      const half = trailOf((leaveAt + help.arriveAt) / 2)!;
+      const all = trailOf(help.arriveAt)!;
+      for (const { member } of trailsAt(script, help.arriveAt))
+        expect(script.helps.some((h) => h.helper === member)).toBe(true);
       expect(all.points.length).toBeGreaterThan(half.points.length);
       expect(all.points.slice(0, half.points.length)).toEqual(half.points);
     }
@@ -99,9 +124,11 @@ describe('助け合いのあいだ', () => {
       const [helper, owner] = [help.helper, help.owner].map((m) => poseAt(script, m, time));
       expect(helper!.facing).toBe(Math.sign(owner!.point.x - helper!.point.x));
       expect(owner!.facing).toBe(-helper!.facing);
-      const other = MEMBERS.find((m) => m !== help.helper && m !== help.owner)!;
-      const pose = poseAt(script, other, time);
-      if (!pose.moving) expect(pose.facing).toBe(0);
+      for (const other of MEMBERS) {
+        if (script.helps.some((h) => h.helper === other || h.owner === other)) continue;
+        const pose = poseAt(script, other, time);
+        if (!pose.moving) expect(pose.facing).toBe(0);
+      }
     }
   });
 
@@ -111,12 +138,13 @@ describe('助け合いのあいだ', () => {
         let before = 0;
         for (const time of times(script, 0.05)) {
           if (time < help.arriveAt || time >= help.solvedAt) continue;
-          const knot = knotAt(script, time);
+          // 糸は、助け合っている組の数だけある。2人のあいだに出るので、近いものを選ぶ
+          const knot = knotOf(script, help, time);
           if (!knot) {
             // 糸が消えるのは、会に出ていて、2人が席にいないあいだだけ
             const seat = SEAT[help.owner];
             expect(distance(poseAt(script, help.owner, time).point, seat)).toBeGreaterThan(0);
-            expect(meetings.some((tick) => tick <= time && time < tick + 0.8)).toBe(true);
+            expect(meetings.some(({ from, to }) => from <= time && time < to)).toBe(true);
             continue;
           }
           const { progress } = knot;
@@ -127,18 +155,19 @@ describe('助け合いのあいだ', () => {
       }
     for (const { script } of DAYS)
       for (const cue of script.cues)
-        if (cue.type === 'solved') expect(knotAt(script, cue.from + 0.001)!.progress).toBe(1);
+        if (cue.type === 'solved')
+          expect(knotsAt(script, cue.from + 0.001).some((k) => k.progress === 1)).toBe(true);
   });
 
   test('日をまたいでも、糸のほどけ具合は続きから始まる', () => {
     let carried = 0;
     for (const game of PLAYED)
       game.slice(1).forEach(({ script }, i) => {
-        const today = script.helps.find((h) => h.leaveAt === null);
-        if (!today) return;
-        carried++;
-        const yesterday = knotAt(game[i]!.script, DAY_END)!;
-        expect(knotAt(script, 0)!.progress).toBeCloseTo(yesterday.progress, 6);
+        for (const today of script.helps.filter((h) => h.leaveAt === null)) {
+          carried++;
+          const yesterday = knotOf(game[i]!.script, today, DAY_END)!;
+          expect(knotOf(script, today, 0)!.progress).toBeCloseTo(yesterday.progress, 6);
+        }
       });
     expect(carried).toBeGreaterThan(20);
   });
@@ -154,7 +183,7 @@ describe('寄り方', () => {
       for (const time of times(script, 0.1)) {
         if (focusAt(script, time)) continue;
         expect(cameraAt(script, time)).toEqual(WIDE);
-        expect(trailAt(script, time)).toBeNull();
+        expect(trailsAt(script, time)).toEqual([]);
       }
     }
   });

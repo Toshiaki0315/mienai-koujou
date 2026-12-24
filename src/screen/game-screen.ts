@@ -1,7 +1,7 @@
 // 朝、昼、夕方を通して使う画面（SPEC.md 7.1 から 7.5）。
 // 受け取るのは、見せてよい形にしたものだけ。結果を計算したり変えたりはしない。
 
-import { BALANCE } from '../sim/balance';
+import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
 import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
@@ -15,6 +15,7 @@ import {
   isSamePick,
   needsSpot,
   spotsFor,
+  withoutAction,
   type Pick,
 } from './morning';
 import { advance, DAY_END, type Speed } from './playback';
@@ -30,9 +31,9 @@ import {
   cuesAt,
   focusAt,
   helpAround,
-  knotAt,
+  knotsAt,
   poseAt,
-  trailAt,
+  trailsAt,
   writeScript,
   type Cue,
   type DayScript,
@@ -41,24 +42,31 @@ import {
 import { boardSections, recordItem, section, toolChooser, toolList } from './side';
 import { playNoticeSound, playSolvedSound } from './sound';
 import { Stage } from './stage';
-import { actionPlan, hourLabel, san, SPOT_NAME, TOOL_NAME, weekdayOf } from './words';
+import {
+  actionPlan,
+  hourLabel,
+  san,
+  SPOT_NAME,
+  TOOL_NAME,
+  weekdayOf,
+} from './words';
 
 /** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
 const MAX_FRAME_SECONDS = 0.1;
 /** 1日のうちの最後の時刻。これより先は、見せ場を見終わるための余韻 */
 const LAST_MOMENT = DAY_END - 1e-6;
 
-const NONE: MorningAction = { type: 'none' };
 /** 助け合いの見せ場がないとき */
-const NO_SCENE = { focus: null, trail: null, knot: null };
+const NO_SCENE = { focus: null, trails: [], knots: [] };
 
 interface Morning {
   name: 'morning';
   view: PublicMorning;
-  /** 押したボタン。場所をまだ選んでいなければ、action は none のまま */
+  /** 場所を選んでいる途中のボタン */
   picking: Pick | null;
-  action: MorningAction;
-  onStart(action: MorningAction): void;
+  /** 今朝することに選んだ操作。選んだ順 */
+  actions: MorningAction[];
+  onStart(actions: readonly MorningAction[]): void;
 }
 
 export interface DayHandlers {
@@ -123,7 +131,7 @@ export class GameScreen {
   // ---- 朝 ----
 
   showMorning(view: PublicMorning, onStart: Morning['onStart']): void {
-    this.phase = { name: 'morning', view, picking: null, action: NONE, onStart };
+    this.phase = { name: 'morning', view, picking: null, actions: [], onStart };
     this.root.dataset.phase = 'morning';
     this.stage.allowPeople(false);
     this.stage.describe('朝の工場の床。場を置く場所を選べます');
@@ -137,19 +145,37 @@ export class GameScreen {
   private updateMorning(): void {
     const { phase } = this;
     if (phase?.name !== 'morning') return;
-    const { view, picking, action } = phase;
+    const { view, picking, actions } = phase;
+    const tools = actions.reduce(toolsAfter, view.tools);
+    const left = view.limit - actions.length;
+    const focusStart = () => this.controls.querySelector('button')?.focus();
+    const add = (action: MorningAction) => {
+      phase.actions = [...actions, action];
+      phase.picking = null;
+      this.updateMorning();
+      focusStart();
+    };
 
     this.tools.replaceChildren(
       section(
-        '今朝の場（1つだけ変えられます）',
-        toolChooser(view.tools, picking, (pick) => {
-          const same = isSamePick(picking, pick);
-          phase.picking = same ? null : pick;
-          phase.action = (!same && actionWithoutSpot(pick)) || NONE;
-          this.updateMorning();
-          this.tools
-            .querySelector<HTMLElement>(`[aria-pressed='true']`)
-            ?.focus({ preventScroll: true });
+        left ? `今朝の場（あと${left}つ変えられます）` : '今朝の場（変えられるのは、ここまでです）',
+        toolChooser({
+          tools,
+          chosen: actions,
+          picking,
+          hasRoom: left > 0,
+          onChoose: (pick) => {
+            const action = actionWithoutSpot(pick);
+            if (action) {
+              add(action);
+              return;
+            }
+            phase.picking = isSamePick(picking, pick) ? null : pick;
+            this.updateMorning();
+            this.tools
+              .querySelector<HTMLElement>(`[aria-pressed='true']`)
+              ?.focus({ preventScroll: true });
+          },
         }),
       ),
     );
@@ -157,35 +183,53 @@ export class GameScreen {
     const placing = picking && needsSpot(picking);
     // 狭い画面では、場を選ぶ欄が床より下にある。場所を選ぶときは、床が見えるところまで戻す
     if (placing) this.stage.root.scrollIntoView({ block: 'nearest' });
-    const chosenSpot = 'spot' in action ? action.spot : null;
-    this.stage.showSpots(placing ? spotsFor(view.tools, placing) : [], chosenSpot, (spot) => {
-      phase.action = actionAt(picking!, spot);
-      this.updateMorning();
-      this.controls.querySelector('button')?.focus();
-    });
+    this.stage.showSpots(placing ? spotsFor(tools, placing) : [], (spot) =>
+      add(actionAt(picking!, spot)),
+    );
 
-    const plan = actionPlan(action);
-    const start = button(plan ? 'これで始める' : 'このまま始める', () => phase.onStart(action));
+    const start = button(actions.length ? 'これで始める' : 'このまま始める', () =>
+      phase.onStart(actions),
+    );
     start.className = 'primary';
-    const cancel = button('取り消す', () => {
+    const stopPicking = button('場所を選ぶのをやめる', () => {
       phase.picking = null;
-      phase.action = NONE;
       this.updateMorning();
-      this.controls.querySelector('button')?.focus();
+      focusStart();
     });
+    const hint = placing
+      ? `床の上で、${TOOL_NAME[placing]}を置く場所を選んでください`
+      : actions.length
+        ? null
+        : '何も変えずに、1日を見守ります';
     this.controls.replaceChildren(
       start,
-      ...(picking ? [cancel] : []),
-      el(
-        'p',
-        'hint',
-        plan ??
-          (placing
-            ? `床の上で、${TOOL_NAME[placing]}を置く場所を選んでください`
-            : '何も変えずに、1日を見守ります'),
-      ),
+      ...(placing ? [stopPicking] : []),
+      ...(hint ? [el('p', 'hint', hint)] : []),
+      ...(actions.length ? [this.planList(phase)] : []),
     );
     this.render();
+  }
+
+  /** 今朝することに選んだ操作。1つずつ取り消せる */
+  private planList(phase: Morning): HTMLElement {
+    const { view, actions } = phase;
+    const list = el('ul', 'plans');
+    list.append(
+      ...actions.map((action, i) => {
+        const item = el('li');
+        const plan = actionPlan(action)!;
+        const cancel = button('取り消す', () => {
+          phase.actions = withoutAction(view.tools, actions, i);
+          phase.picking = null;
+          this.updateMorning();
+          this.controls.querySelector('button')?.focus();
+        });
+        cancel.setAttribute('aria-label', `「${plan}」を取り消す`);
+        item.append(el('span', '', plan), cancel);
+        return item;
+      }),
+    );
+    return list;
   }
 
   // ---- 昼 ----
@@ -196,9 +240,9 @@ export class GameScreen {
     this.root.dataset.phase = 'day';
     this.lastFrame = null;
     this.checkedAt = undefined;
-    this.stage.showSpots([], null, () => {});
+    this.stage.showSpots([], () => {});
     this.stage.allowPeople(true);
-    this.stage.describe('昼の工場の床。3人の動きが見えます');
+    this.stage.describe(`昼の工場の床。${MEMBERS.length}人の動きが見えます`);
     this.showDate(view.day);
     this.showTools(view.tools);
     this.recordSection.hidden = false;
@@ -284,10 +328,9 @@ export class GameScreen {
     this.stage.allowPeople(false);
     const footprints = footprintsOf(view);
     const spoken = (Object.keys(footprints) as SpotId[]).flatMap((spot) => {
-      const { sato, tanaka, suzuki } = footprints[spot];
-      return sato + tanaka + suzuki
-        ? [`${SPOT_NAME[spot]}は、佐藤さん${sato}回、田中さん${tanaka}回、鈴木さん${suzuki}回`]
-        : [];
+      const passed = MEMBERS.filter((m) => footprints[spot][m]);
+      const counts = passed.map((m) => `${san(m)}${footprints[spot][m]}回`);
+      return passed.length ? [`${SPOT_NAME[spot]}は、${counts.join('、')}`] : [];
     });
     this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
     this.showTools(view.tools);
@@ -324,10 +367,11 @@ export class GameScreen {
     const weekday = `${weekdayOf(phase.view.day)}曜`;
 
     if (phase.name === 'morning') {
-      const { view, action } = phase;
+      const { view, actions } = phase;
       // 選んだ操作を、始める前に床の上で見せる
-      const tools = toolsAfter(view.tools, action);
-      const boards = withFades(boardsAfter(view.boards, action), { day: view.day, tick: 0 });
+      const tools = actions.reduce(toolsAfter, view.tools);
+      const placed = actions.reduce(boardsAfter, view.boards);
+      const boards = withFades(placed, { day: view.day, tick: 0 });
       setText(this.clock, `${weekday} 朝`);
       this.stage.draw({
         ...tools,
@@ -352,14 +396,7 @@ export class GameScreen {
     this.stage.draw(
       {
         ...view.tools,
-        poses:
-          isEvening
-            ? null
-            : {
-                sato: poseAt(script, 'sato', time),
-                tanaka: poseAt(script, 'tanaka', time),
-                suzuki: poseAt(script, 'suzuki', time),
-              },
+        poses: isEvening ? null : forEachMember((m) => poseAt(script, m, time)),
         footprints: isEvening ? footprintsOf(view) : null,
         boards,
         cues: isEvening ? [] : cues,
@@ -367,8 +404,8 @@ export class GameScreen {
           ? NO_SCENE
           : {
               focus: focusAt(script, time),
-              trail: trailAt(script, time),
-              knot: knotAt(script, time),
+              trails: trailsAt(script, time),
+              knots: knotsAt(script, time),
             }),
         time,
       },
@@ -400,12 +437,9 @@ export class GameScreen {
 }
 
 /** 朝は自分の席から始まる。前の日から助け合いが続いていれば、相手の席の横 */
-function morningPoses({ help }: PublicMorning): Record<MemberId, Pose> {
-  const poseOf = (member: MemberId): Pose => ({
-    point:
-      help?.helper === member ? standingPoint(besideSeatOf(help.owner, member)) : SEAT[member],
-    moving: false,
-    facing: 0,
+const morningPoses = ({ helps }: PublicMorning): Record<MemberId, Pose> =>
+  forEachMember((member) => {
+    const help = helps.find((h) => h.helper === member);
+    const point = help ? standingPoint(besideSeatOf(help.owner, member)) : SEAT[member];
+    return { point, moving: false, facing: 0 };
   });
-  return { sato: poseOf('sato'), tanaka: poseOf('tanaka'), suzuki: poseOf('suzuki') };
-}

@@ -1,19 +1,36 @@
 // ゲームの数値はすべてここに置く。意味と使いどころは SPEC.md 4章。
 // 変えたら npm run accept で、遊び方ごとの差が残っているか確かめる。
 
-import type { MemberId, SpotId } from './types';
+import type { DeptId, MemberId, SpotId } from './types';
 
-export const MEMBERS: readonly MemberId[] = ['sato', 'tanaka', 'suzuki'];
+/** 部署ごとに2人ずつ並べる */
+export const MEMBERS: readonly MemberId[] = [
+  'sato',
+  'takahashi',
+  'tanaka',
+  'ito',
+  'suzuki',
+  'watanabe',
+];
+
+export const DEPT: Readonly<Record<MemberId, DeptId>> = {
+  sato: 'line',
+  takahashi: 'line',
+  tanaka: 'it',
+  ito: 'it',
+  suzuki: 'qa',
+  watanabe: 'qa',
+};
+
+export const forEachMember = <T>(make: (member: MemberId) => T): Record<MemberId, T> =>
+  Object.fromEntries(MEMBERS.map((m) => [m, make(m)])) as Record<MemberId, T>;
 
 /** 誰もが通りうる共用の場所 */
 export const SHARED_SPOTS: readonly SpotId[] = ['entrance', 'corridor', 'tea'];
 
-/** 各自の席の横にある場所 */
-export const OWN_SPOT: Readonly<Record<MemberId, SpotId>> = {
-  sato: 'line',
-  tanaka: 'itdesk',
-  suzuki: 'lab',
-};
+/** 席の横にある場所。同じ部署の2人は、同じ場所のそばに座る */
+const DEPT_SPOT: Readonly<Record<DeptId, SpotId>> = { line: 'line', it: 'itdesk', qa: 'lab' };
+export const OWN_SPOT = forEachMember((m) => DEPT_SPOT[DEPT[m]]);
 
 export const BALANCE = {
   // 期間（時間の単位は 1 時間 = 1 tick）
@@ -21,29 +38,32 @@ export const BALANCE = {
   daysPerWeek: 5,
   ticksPerDay: 8,
 
+  /** 1日の朝にできる操作の数。ふりかえりを開くたびに増える */
+  morningLimit: 2,
+
   // 仕事の量
-  cardsPerMember: 5,
-  cardHours: { min: 8, max: 10 },
+  cardsPerMember: 3,
+  cardHours: { min: 13, max: 16 },
   blocksPerMember: 3,
   /** 詰まりが起きる位置。カードの 20% から 80% のあいだ */
   blockPosition: { min: 0.2, max: 0.8 },
   /** 誰の助けもなく自力で解くまでの時間 */
-  selfSolveHours: 24,
+  selfSolveHours: 28,
   /** 解ける人が来てから解けるまでの時間。2人とも手が止まる */
   helpHours: 2,
 
   // 人ごとの違い
   /** 口に出しやすさ。朝会（ボードなし）とあんどんで使う */
-  openness: { sato: 0.5, tanaka: 0.9, suzuki: 0.8 },
+  openness: { sato: 0.5, takahashi: 0.6, tanaka: 0.9, ito: 0.7, suzuki: 0.8, watanabe: 0.9 },
   /** 自分の詰まりに気づくまでの時間 */
-  noticeHours: { sato: 1, tanaka: 1, suzuki: 3 },
+  noticeHours: { sato: 1, takahashi: 2, tanaka: 1, ito: 2, suzuki: 3, watanabe: 1 },
 
   // 人の動き
   /** 席を離れて歩く時間。10時の休憩、昼休み明け、15時の休憩、帰りぎわ */
   walkTicks: [1, 3, 5, 7],
   passChance: { habit: 0.9, notHabit: 0.1, meeting: 0.05, othersDesk: 0.05 },
-  /** 全員は通らない共用の場所を、1人ではなく2人がふだん通る確率 */
-  habitOfTwoChance: 0.5,
+  /** 全員は通らない共用の場所を、ふだん通る人数。多いほうになる確率は manyChance */
+  habitPeople: { few: 2, many: 4, manyChance: 0.5 },
   /** 席を立つしぐさの出やすさ */
   standUpChance: { stuck: 0.5, other: 0.12 },
 
@@ -73,10 +93,12 @@ export const BALANCE = {
     freshMax: 0.95,
     updateHours: 0.25,
   },
-  standup: { baseHours: 0.25, hoursPerIssue: 0.25, maxHours: 1, gatherHours: 0.25 },
+  standup: { baseHours: 0.25, hoursPerIssue: 0.25, maxHours: 0.75, gatherHours: 0.25 },
   andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
   /** 夕会を開く時間（16時台）。長さの決まり方は朝会と同じ。一日の終わりは、少し言い出しにくい */
   evening: { tick: 6, tellChance: 0.8 },
+  /** ふりかえり。17時台に会議室で開く */
+  retro: { tick: 7, hours: 1, trust: 5, moreActions: 1 },
   chat: {
     /** 書き込みに気づく確率。毎日下がっていく */
     attentionStart: 0.9,
@@ -103,7 +125,7 @@ export const BALANCE = {
    * 二重に書く手間。伝える場の種類（会、かんばん、あんどん、チャット）が from つある日から、
    * 1つ増えるごとに moreHours ずつ増える。朝会と夕会は、合わせて1種類と数える
    */
-  duplicate: { from: 3, hours: 0.75, moreHours: 0.25 },
+  duplicate: { from: 3, hours: 0.5, moreHours: 0.25 },
   /** ボードかあんどんを動かした日の、探す手間 */
   moveHours: 0.5,
 
@@ -111,5 +133,5 @@ export const BALANCE = {
   check: { hours: 0.5, watchedWithinDays: 2, watchedTrust: -12 },
 
   // 評価
-  rank: { selfRunForA: 0.5, cardsForC: 12 },
+  rank: { selfRunForA: 0.5, cardsForC: 15 },
 } as const;

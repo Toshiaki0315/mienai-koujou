@@ -1,19 +1,26 @@
 // 工場の床と、その上に重ねる HTML（場所の名前、吹き出し、人と場所を選ぶボタン）
 
-import { MEMBERS } from '../sim/balance';
-import type { MemberId, SpotId } from '../sim/types';
+import { forEachMember, MEMBERS } from '../sim/balance';
+import type { DeptId, MemberId, SpotId } from '../sim/types';
 import { WIDE, type Camera } from './camera';
 import { button, el } from './dom';
 import { Floor, MEMBER_COLOR, type Scene } from './floor';
-import { COLS, ROWS, SEAT, SPOT, type Point } from './layout';
+import { COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
-import { MEMBER_NAME, MEMBER_ROLE, san, SPOT_NAME, TOOL_NAME } from './words';
+import { DEPT_NAME, MEMBER_NAME, san, SPOT_NAME, TOOL_NAME } from './words';
 
 /** 吹き出し。issue が null なら「順調です」。post は、声ではなくチャットへの書き込み */
 export interface Speech {
   type: 'speech' | 'post';
   member: MemberId;
   issue: Issue | null;
+}
+
+/** 吹き出しを出す相手の位置。上に入らなければ、下に出す */
+interface Anchor {
+  x: number;
+  top: number;
+  bottom: number;
 }
 
 export class Stage {
@@ -39,11 +46,7 @@ export class Stage {
       this.people.append(node);
       return node;
     };
-    this.personButtons = {
-      sato: personButton('sato'),
-      tanaka: personButton('tanaka'),
-      suzuki: personButton('suzuki'),
-    };
+    this.personButtons = forEachMember(personButton);
     this.people.hidden = true;
     this.view.append(this.canvas, this.labels, this.people, this.spots, this.bubbles);
     this.root.append(this.view);
@@ -85,13 +88,12 @@ export class Stage {
   }
 
   /** 場を置く場所のボタンを出す。選べない場所には出さない */
-  showSpots(spots: readonly SpotId[], chosen: SpotId | null, onPick: (spot: SpotId) => void): void {
+  showSpots(spots: readonly SpotId[], onPick: (spot: SpotId) => void): void {
     this.spots.replaceChildren(
       ...spots.map((spot) => {
         const node = button('', () => onPick(spot));
         place(node, SPOT[spot]);
         node.setAttribute('aria-label', `${SPOT_NAME[spot]}に置く`);
-        node.setAttribute('aria-pressed', String(spot === chosen));
         return node;
       }),
     );
@@ -103,34 +105,51 @@ export class Stage {
 
   private showSpeeches(speeches: readonly Speech[], pointOf: (member: MemberId) => Point): void {
     const key = speeches.map((s) => `${s.type}-${s.member}-${s.issue?.text}`).join();
-    const points = speeches.map((s) => pointOf(s.member));
+    // 「順調です」は、1つの吹き出しにまとめる。6人ぶん並べると、困りごとが埋もれてしまう
+    const fine = speeches.filter((s) => !s.issue);
+    const troubled = speeches.filter((s) => s.issue);
+    // 会の吹き出しは、集まっている人たちの上か下に出す。話している人の顔を隠さない
+    const ys = speeches.map((s) => pointOf(s.member).y);
+    const anchorOf = ({ type, member }: Speech): Anchor => {
+      const { x, y } = pointOf(member);
+      return type === 'post'
+        ? { x, top: y, bottom: y }
+        : { x, top: Math.min(...ys), bottom: Math.max(...ys) };
+    };
+    const anchors = troubled.map(anchorOf);
+    if (fine.length) {
+      const xs = fine.map((s) => pointOf(s.member).x);
+      anchors.push({ ...anchorOf(fine[0]!), x: xs.reduce((a, b) => a + b) / xs.length });
+    }
     // チャットは歩きながらも書けるので、吹き出しも一緒に動かす
     if (key === this.shownSpeeches) {
-      if (speeches.some((s) => s.type === 'post')) this.placeBubbles(points);
+      if (speeches.some((s) => s.type === 'post')) this.placeBubbles(anchors);
       return;
     }
     this.shownSpeeches = key;
     this.bubbles.replaceChildren(
-      ...speeches.map(({ type, member, issue }) => {
+      ...troubled.map(({ type, member, issue }) => {
         const bubble = el('p', type === 'post' ? 'bubble post' : 'bubble');
-        bubble.append(el('b', '', MEMBER_NAME[member]), issue?.text ?? '順調です');
+        bubble.append(name(member), issue!.text);
         if (type === 'post') bubble.prepend(el('small', '', TOOL_NAME.chat));
         bubble.style.setProperty('--who', MEMBER_COLOR[member]);
         return bubble;
       }),
+      ...(fine.length ? [fineBubble(fine.map((s) => s.member))] : []),
     );
-    this.placeBubbles(points);
+    this.placeBubbles(anchors);
   }
 
   /** 吹き出しを頭の上に出す。床からはみ出さず、重ならないように動かす */
-  private placeBubbles(points: readonly Point[]): void {
+  private placeBubbles(anchors: readonly Anchor[]): void {
     const { cell } = this.floor;
     const gap = 6;
     const placed: DOMRect[] = [];
     [...this.bubbles.children].forEach((node, i) => {
       const bubble = node as HTMLElement;
       const { offsetWidth: w, offsetHeight: h } = bubble;
-      const { x, y } = this.toPixels(points[i]!);
+      const anchor = anchors[i]!;
+      const { x, y } = this.toPixels({ x: anchor.x, y: anchor.top });
       const left = Math.max(gap, Math.min(COLS * cell - w - gap, x - w / 2));
       const hits = (top: number) =>
         placed.find(
@@ -143,7 +162,7 @@ export class Stage {
       let top = y - Math.max(cell, 34) - h;
       for (let hit = hits(top); hit; hit = hits(top)) top = hit.top - h - gap;
       if (top < gap) {
-        top = y + 0.6 * cell;
+        top = this.toPixels({ x: anchor.x, y: anchor.bottom }).y + 0.6 * cell;
         for (let hit = hits(top); hit; hit = hits(top)) top = hit.bottom + gap * 1.5;
       }
       top = Math.min(top, ROWS * cell - h - gap);
@@ -151,6 +170,18 @@ export class Stage {
       placed.push(new DOMRect(left, top, w, h));
     });
   }
+}
+
+function name(member: MemberId): HTMLElement {
+  const node = el('b', '', MEMBER_NAME[member]);
+  node.style.setProperty('--who', MEMBER_COLOR[member]);
+  return node;
+}
+
+function fineBubble(members: readonly MemberId[]): HTMLElement {
+  const bubble = el('p', 'bubble fine');
+  bubble.append(...members.map(name), el('span', '', '順調です'));
+  return bubble;
 }
 
 function place(node: HTMLElement, { x, y }: Point): void {
@@ -167,11 +198,10 @@ function nameLabels(): HTMLElement {
   };
   for (const [spot, { x, y }] of Object.entries(SPOT))
     add({ x, y: y > 5 ? y + 0.68 : y - 0.67 }, SPOT_NAME[spot as SpotId], 'spot');
+  for (const [dept, point] of Object.entries(DEPT_LABEL))
+    add(point, DEPT_NAME[dept as DeptId], 'dept');
+  // 上の列では机が人の後ろにあるので、名前はその上に出す
   for (const m of MEMBERS)
-    add(
-      { x: SEAT[m].x, y: SEAT[m].y > 5 ? 9.2 : 1.67 },
-      `${MEMBER_NAME[m]}（${MEMBER_ROLE[m]}）`,
-      'seat',
-    );
+    add({ x: SEAT[m].x, y: SEAT[m].y > 5 ? 9.2 : 0.12 }, MEMBER_NAME[m], 'seat');
   return layer;
 }

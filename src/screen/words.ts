@@ -1,17 +1,29 @@
 // 画面に出すことば。人と場所の名前、時刻、詰まりの内容（SPEC.md 3章、7.8）
 
-import type { HabitTool, MemberId, Moment, MorningAction, SpotId, ToolId } from '../sim/types';
+import { DEPT } from '../sim/balance';
+import type {
+  DeptId,
+  HabitTool,
+  MemberId,
+  Moment,
+  MorningAction,
+  SpotId,
+  ToolId,
+} from '../sim/types';
 
 export const MEMBER_NAME: Readonly<Record<MemberId, string>> = {
   sato: '佐藤',
+  takahashi: '高橋',
   tanaka: '田中',
+  ito: '伊藤',
   suzuki: '鈴木',
+  watanabe: '渡辺',
 };
 
-export const MEMBER_ROLE: Readonly<Record<MemberId, string>> = {
-  sato: '製造',
-  tanaka: '情シス',
-  suzuki: '品質保証',
+export const DEPT_NAME: Readonly<Record<DeptId, string>> = {
+  line: '製造',
+  it: '情シス',
+  qa: '品質保証',
 };
 
 export const SPOT_NAME: Readonly<Record<SpotId, string>> = {
@@ -31,6 +43,7 @@ export const TOOL_NAME: Readonly<Record<ToolId, string>> = {
   evening: '夕会',
   chat: 'チャット',
   progress: '進み具合表',
+  retro: 'ふりかえり',
 };
 
 /** 場所のない場を、始めるときとやめるときのことば */
@@ -53,6 +66,8 @@ export const momentLabel = ({ day, tick }: Moment) => `${weekdayOf(day)}曜 ${ho
 /** 朝の操作を、これからすることとして言うことばと、したこととして記録に残すことば */
 function actionWords(action: MorningAction): { will: string; did: string } | null {
   if (action.type === 'none') return null;
+  if (action.type === 'hold')
+    return { will: '今日の17時台に、ふりかえりを開きます', did: 'ふりかえりを開くことにした' };
   const name = TOOL_NAME[action.tool];
   const words = (stem: string, will: string, did: string) => ({
     will: `${stem}${will}`,
@@ -89,56 +104,75 @@ export interface Issue {
   askTo: MemberId;
 }
 
-const ISSUE_TEXTS: Readonly<Record<MemberId, Partial<Record<MemberId, readonly string[]>>>> = {
-  sato: {
-    tanaka: [
+/** 困っている人の部署と、解ける人の部署ごとに分ける */
+const ISSUE_TEXTS: Readonly<Record<DeptId, Partial<Record<DeptId, readonly string[]>>>> = {
+  line: {
+    it: [
       '検査結果を現場の端末に出す方法がわからない',
       'カメラ用のLANを引いてよい場所がわからない',
       '古い端末をネットワークにつないでよいかわからない',
+      '現場の端末が、検査の画面を開くと固まる',
+      'バーコードを読んでも、品番が出てこない',
+      '止めた端末のデータが残っているかわからない',
     ],
-    suzuki: [
+    qa: [
       'どの傷までを良品にするか決められない',
       '不良品の見本が足りない',
       '抜き取り検査を続けるかどうかわからない',
+      '検査に回す部品の順番がわからない',
+      '再検査の品をどこに分ければよいかわからない',
+      '照明を変えたあとの合格ラインがわからない',
     ],
   },
-  tanaka: {
-    sato: [
+  it: {
+    line: [
       'ラインを止めてよい時間帯がわからない',
       '設備の信号がどの端子から出るかわからない',
       '端末を置いてよい場所がわからない',
+      '電源をどこから取ってよいかわからない',
+      '夜のあいだに機械が動いているかわからない',
+      '部品の番号の付け方がわからない',
     ],
-    suzuki: [
+    qa: [
       '検査データを何年残せばよいかわからない',
       'どの版の判定基準が正しいかわからない',
       '検査票のどの項目が必須かわからない',
+      '画像に何を一緒に残せばよいかわからない',
+      '不合格の知らせを誰に送ればよいかわからない',
+      '判定をやり直した記録の残し方がわからない',
     ],
   },
-  suzuki: {
-    sato: [
+  qa: {
+    line: [
       'カメラを付けられる高さがわからない',
       '品種の切り替え手順がわからない',
       '夜勤で誰が検査しているかわからない',
+      '部品がカメラの前で止まる時間がわからない',
+      '油の付いた部品が、いつ流れるかわからない',
+      '検査台をどこまで動かしてよいかわからない',
     ],
-    tanaka: [
+    it: [
       '画像の保存先に入れない',
       '過去の検査記録の取り出し方がわからない',
       '検査結果の自動集計が動かない',
+      '新しい画面で、判定を直す方法がわからない',
+      '検査の画面に入る権限がない',
+      'カメラの画像が、途中から保存されていない',
     ],
   },
 };
 
-/** 詰まりの id ごとに内容を割り当てる。owner と needs の組ごとに、上から順に使う */
+/** 詰まりの id ごとに内容を割り当てる。部署の組ごとに、上から順に使う */
 export function assignIssues(
   blocks: readonly { id: string; owner: MemberId; needs: MemberId }[],
 ): ReadonlyMap<string, Issue> {
   const used = new Map<string, number>();
   return new Map(
     blocks.map(({ id, owner, needs }) => {
-      const pair = `${owner}-${needs}`;
+      const pair = `${DEPT[owner]}-${DEPT[needs]}`;
       const nth = used.get(pair) ?? 0;
       used.set(pair, nth + 1);
-      const texts = ISSUE_TEXTS[owner][needs] ?? [];
+      const texts = ISSUE_TEXTS[DEPT[owner]][DEPT[needs]] ?? [];
       return [id, { text: texts[nth % texts.length]!, askTo: needs }];
     }),
   );

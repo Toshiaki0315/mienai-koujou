@@ -228,7 +228,7 @@ function totals(review: WeekReview, before: WeekReview | null): HTMLElement {
     column(
       'overhead-hours',
       '場に使った時間',
-      '3人が場のために手を止めた時間の合計',
+      `${MEMBERS.length}人が場のために手を止めた時間の合計`,
       overhead,
       totalOf(review.overhead),
       before && totalOf(before.overhead),

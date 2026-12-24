@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { playDay } from '../../src/sim';
-import { MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
+import { BALANCE, MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import type { GameState, MemberId, SpotId } from '../../src/sim/types';
 import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS, STANDUP } from './helpers';
 
@@ -23,7 +23,7 @@ describe('朝会の長さ', () => {
     [0, 0.25],
     [1, 0.5],
     [2, 0.75],
-    [3, 1],
+    [3, 0.75],
   ])('話に出た詰まりが %i 件なら、1人 %f 時間', (issues, hours) => {
     // 信頼が高くボードがあれば、詰まりは必ず話に出る
     const state = calmGame(1, 100);
@@ -31,15 +31,20 @@ describe('朝会の長さ', () => {
     for (const [owner, needs] of OWNERS.slice(0, issues)) addOpenBlock(state, owner, needs);
     const day = lastDay(playDay(state, STANDUP));
     expect(day.ticks[0]!.events.filter((e) => e.type === 'said_at_standup')).toHaveLength(issues);
-    expect(day.overhead.standup).toBeCloseTo(hours * 3);
+    expect(day.overhead.standup).toBeCloseTo(hours * 6);
     expect(day.overhead.gather).toBe(0);
   });
 
   test('ボードが遠い人は、集まるためにさらに0.25時間を失う', () => {
     const gather = (spot: SpotId) =>
       lastDay(playDay(withKanban(calmGame(), spot), STANDUP)).overhead.gather;
-    expect(gather('meeting')).toBeCloseTo(0.75);
-    expect(gather('line')).toBeCloseTo(0.5);
+    expect(gather('meeting')).toBeCloseTo(0.25 * 6);
+    expect(gather('line')).toBeCloseTo(0.25 * 4);
+  });
+
+  test('ボードがなければ、会議室に集まる。全員が遠くから来る', () => {
+    const day = lastDay(playDay(calmGame(), STANDUP));
+    expect(day.overhead.gather).toBeCloseTo(0.25 * 6);
   });
 
   test('朝会では、まだ気づいていない詰まりにも気づく', () => {
@@ -117,12 +122,12 @@ describe('あんどん', () => {
     expect(twice).toBeGreaterThan(5);
   });
 
-  test('鳴るたびに、ほかの2人が0.25時間を失う。同じ詰まりでは1回しか鳴らない', () => {
+  test('鳴るたびに、ほかの5人が0.25時間を失う。同じ詰まりでは1回しか鳴らない', () => {
     for (const day of ringingDays()) {
       const rung = day.ticks
         .flatMap((t) => t.events)
         .flatMap((e) => (e.type === 'andon_rung' ? [e.blockId] : []));
-      expect(day.overhead.andon).toBeCloseTo(rung.length * 0.5);
+      expect(day.overhead.andon).toBeCloseTo(rung.length * 0.25 * 5);
       expect(new Set(rung).size).toBe(rung.length);
     }
   });
@@ -157,15 +162,18 @@ describe('かんばんの鮮度', () => {
     const cards = structuredClone(withoutStandup.tools.kanban[0]!.cards);
     const moved = playDay(withoutStandup, { type: 'move', tool: 'kanban', spot: 'meeting' });
     expect(freshness(moved)).toBeCloseTo(0.5);
-    expect(lastDay(moved).overhead.move).toBeCloseTo(1.5);
+    expect(lastDay(moved).overhead.move).toBeCloseTo(0.5 * 6);
     expect(Object.values(cards).every(Boolean)).toBe(true);
     expect(Object.values(moved.tools.kanban[0]!.cards).every(Boolean)).toBe(true);
   });
 
   test('3つそろった日だけ、二重に書く手間がかかる', () => {
     const two = playDay(placed(), STANDUP);
-    expect(lastDay(two).overhead).toMatchObject({ kanban: 0.75, duplicate: 0 });
+    expect(lastDay(two).overhead).toMatchObject({ kanban: 1.5, duplicate: 0 });
     const three = playDay(two, { type: 'place', tool: 'andon', spot: 'tea' });
-    expect(lastDay(three).overhead).toMatchObject({ kanban: 0.75, duplicate: 2.25 });
+    expect(lastDay(three).overhead).toMatchObject({
+      kanban: 1.5,
+      duplicate: BALANCE.duplicate.hours * 6,
+    });
   });
 });

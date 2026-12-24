@@ -232,6 +232,12 @@ button:focus-visible {
   font-weight: 600;
 }
 
+.labels .dept {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
 .bubble {
   position: absolute;
   top: 0;
@@ -244,6 +250,14 @@ button:focus-visible {
   background: var(--card);
   font-size: 0.875rem;
   line-height: 1.4;
+}
+
+/* 「順調です」は、まとめて1つに。困りごとの吹き出しより目立たせない */
+.bubble.fine {
+  max-width: 14rem;
+  padding: 0.2rem 0.6rem;
+  border: 1.5px solid var(--rule);
+  font-size: 0.8125rem;
 }
 
 /* 声ではなく、チャットに書いたことば */
@@ -260,7 +274,8 @@ button:focus-visible {
 
 .bubble b {
   margin-right: 0.4rem;
-  color: var(--who);
+  /* 人の色のままでは、小さな文字には薄い */
+  color: color-mix(in oklab, var(--who) 65%, var(--ink));
 }
 
 /* 人と場所を選ぶボタン。床の上に重ねる */
@@ -322,12 +337,6 @@ button:focus-visible {
   background: rgb(240 165 30 / 0.5);
 }
 
-/* 選んだ場所には、置いたあとの場がそのまま見える */
-.spots button[aria-pressed='true']::before {
-  border-color: transparent;
-  background: transparent;
-}
-
 .controls {
   grid-area: controls;
   display: flex;
@@ -345,6 +354,30 @@ button:focus-visible {
   margin-left: 0.5rem;
   color: var(--ink-soft);
   font-size: 0.875rem;
+}
+
+/* 今朝することに選んだ操作 */
+.plans {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.375rem;
+  max-width: 34rem;
+}
+
+.plans li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--self-run);
+  background: var(--card);
+  font-weight: 600;
+}
+
+.plans li button {
+  flex: none;
+  min-width: 0;
 }
 
 .tools {
@@ -401,6 +434,16 @@ button:focus-visible {
   font-size: 0.875rem;
 }
 
+/* 昼と夕方は、札と記録を先に見せる。ボードが増えても、記録が画面の外へ出にくい */
+[data-phase='day'] .side > div:first-child,
+[data-phase='evening'] .side > div:first-child {
+  order: 1;
+}
+
+.cards:empty {
+  display: none;
+}
+
 .side h2 {
   margin-bottom: 0.375rem;
   padding-bottom: 0.25rem;
@@ -415,13 +458,18 @@ button:focus-visible {
 
 .card-list {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.25rem;
 }
 
+/* 6人ぶんを見比べられるように、1人1行にする。困りごとがあるときだけ、2行目に出す */
 .card {
-  padding: 0.4rem 0.65rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  padding: 0.15rem 0.5rem;
   border: 1px solid var(--rule);
-  border-top: 4px solid color-mix(in oklab, #b3ac9a var(--fade), var(--who));
+  border-left: 5px solid color-mix(in oklab, #b3ac9a var(--fade), var(--who));
   border-radius: 4px;
   /* 更新から時間がたつほど、紙が焼けたように色あせる */
   background: color-mix(in oklab, #ddd6c4 var(--fade), var(--card));
@@ -455,22 +503,7 @@ button:focus-visible {
   font-size: 0.75rem;
 }
 
-/* ボードが2枚以上あるときは、見比べやすいように、札を1行ずつに縮める */
-.many {
-  gap: 0.25rem;
-}
-
-.many .card {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 0 0.75rem;
-  padding: 0.15rem 0.5rem;
-  border-top: 1px solid var(--rule);
-  border-left: 4px solid color-mix(in oklab, #b3ac9a var(--fade), var(--who));
-}
-
-.many .issue {
+.card .issue {
   grid-row: 2;
   grid-column: 1 / -1;
   font-size: 0.8125rem;
@@ -481,6 +514,8 @@ button:focus-visible {
   display: grid;
   gap: 0.4rem;
   max-height: 18rem;
+  /* 新しい行は下から上がってくる。そのあいだだけスクロールバーが出ないように、すきまをとる */
+  padding-bottom: 0.6rem;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -675,7 +710,8 @@ button:focus-visible {
 
 /* 日の区切りと、今描いているところ。帯の並びに割り込まないように、浮かせて重ねる */
 .week-lines {
-  grid-area: 2 / 3 / 8 / 4;
+  /* 見出しの下の、6人 × 2段 */
+  grid-area: 2 / 3 / 14 / 4;
   position: absolute;
   inset: 0;
   border-right: 1px solid var(--rule);
@@ -987,10 +1023,6 @@ i.done {
   .side {
     gap: 0.875rem;
   }
-
-  .cards:empty {
-    display: none;
-  }
 }
 
 @media (max-width: 40rem) {
@@ -1009,7 +1041,7 @@ i.done {
   }
 
   .week-lines {
-    grid-area: 2 / 2 / 11 / 3;
+    grid-area: 2 / 2 / 20 / 3;
   }
 
   .legend li:nth-child(5) {
@@ -1103,6 +1135,11 @@ i.done {
 
   .labels span {
     font-size: 0.625rem;
+  }
+
+  .labels .dept {
+    font-size: 0.5625rem;
+    letter-spacing: 0.05em;
   }
 
   .bubble {

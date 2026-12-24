@@ -2,7 +2,7 @@
 // 実態を読むので、朝、昼、夕方の画面からは使わない。
 
 import { wasOpenAt } from '../sim';
-import { BALANCE, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
 import type {
   Activity,
   DayLog,
@@ -81,7 +81,7 @@ export interface WeekReview {
   gaps: Gap[];
   troubles: Trouble[];
   hidden: Record<Cause, number>;
-  /** 3人の合計時間 */
+  /** 全員の合計時間 */
   overhead: Record<OverheadKind, number>;
 }
 
@@ -98,6 +98,7 @@ export const CAUSES: readonly Cause[] = [
 export const OVERHEADS: readonly OverheadKind[] = [
   'standup',
   'evening',
+  'retro',
   'gather',
   'kanban',
   'confusion',
@@ -188,11 +189,7 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
       sight: sight.sort((a, b) => a.from - b.from),
     };
   };
-  const people = {
-    sato: reviewMember('sato'),
-    tanaka: reviewMember('tanaka'),
-    suzuki: reviewMember('suzuki'),
-  };
+  const people = forEachMember(reviewMember);
 
   const hiddenHours = (cause: Cause) =>
     sum(hours.map(({ tick }) => tick.hidden.filter((h) => causeOf(h) === cause).length));

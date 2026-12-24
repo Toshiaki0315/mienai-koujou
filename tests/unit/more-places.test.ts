@@ -60,7 +60,7 @@ describe('2つめからの場', () => {
   });
 
   test('更新の手間は、枚数ぶんかかる', () => {
-    expect(lastDay(two()).overhead.kanban).toBeCloseTo(0.25 * 3 * 2);
+    expect(lastDay(two()).overhead.kanban).toBeCloseTo(0.25 * 6 * 2);
   });
 });
 
@@ -143,9 +143,10 @@ describe('知らせが多すぎるとき（無視）', () => {
   test('気に留めなかった人は手を止めない。その詰まりは、埋もれたことが理由になる', () => {
     let ignored = 0;
     for (const state of rungDays(['meeting', 'lab'])) {
-      expect(lastDay(state).overhead.andon).toBeLessThanOrEqual(0.5);
       if (countOf(state, 'help_started')) continue;
       ignored++;
+      // 鳴らした人のほかの5人のうち、少なくとも1人は気に留めていない
+      expect(lastDay(state).overhead.andon).toBeLessThanOrEqual(0.25 * 4);
       expect(lastDay(state).ticks.at(-1)!.hidden[0]).toMatchObject({ overload: 'ignored' });
     }
     expect(ignored).toBeGreaterThan(20);
@@ -172,7 +173,7 @@ describe('知らせが多すぎるとき（無視）', () => {
 describe('夕会', () => {
   test('16時台に開き、長さの決まり方は朝会と同じ', () => {
     const day = lastDay(playDay(calmGame(), EVENING));
-    expect(day.overhead).toMatchObject({ evening: 0.75, standup: 0 });
+    expect(day.overhead).toMatchObject({ evening: 0.25 * 6, standup: 0 });
     const saidAt = SEEDS.flatMap((seed) => {
       const state = calmGame(seed, 100);
       addOpenBlock(state, 'suzuki', 'sato');
@@ -205,7 +206,7 @@ describe('チャット', () => {
     expect(state.tools.chat!.attention).toBeCloseTo(0.8);
     state = playDays(state, 8);
     expect(state.tools.chat!.attention).toBeCloseTo(BALANCE.chat.attentionMin);
-    expect(lastDay(state).overhead.chat).toBeCloseTo(0.75);
+    expect(lastDay(state).overhead.chat).toBeCloseTo(0.25 * 6);
   });
 
   test('1件につき1日1回まで。その日に会で話したことは書かない', () => {
@@ -257,8 +258,8 @@ describe('二重に書く手間', () => {
 
   test('伝える場の種類が3つになった日からかかり、4つでさらに増える', () => {
     expect(duplicate(STANDUP, board('tea'))).toBe(0);
-    expect(duplicate(STANDUP, board('tea'), andon)).toBeCloseTo(0.75 * 3);
-    expect(duplicate(STANDUP, board('tea'), andon, CHAT)).toBeCloseTo(1 * 3);
+    expect(duplicate(STANDUP, board('tea'), andon)).toBeCloseTo(0.5 * 6);
+    expect(duplicate(STANDUP, board('tea'), andon, CHAT)).toBeCloseTo(0.75 * 6);
   });
 
   test('朝会と夕会は合わせて1種類。同じ種類を増やしても、進み具合表を足しても数えない', () => {

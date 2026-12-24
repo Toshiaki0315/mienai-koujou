@@ -14,24 +14,25 @@ import {
   needsSpot,
   picksFor,
   spotsFor,
+  withoutAction,
 } from '../../src/screen/morning';
 import { publicDay, publicMorning, toolsAfter } from '../../src/screen/public-day';
 import { helpAround, writeScript } from '../../src/screen/script';
 import { momentLabel, san } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { CROWDED, playActions } from './helpers';
+import { CROWDED, playActions, STANDUP } from './helpers';
 
 const NONE: MorningAction = { type: 'none' };
-const TOOLS: ToolId[] = ['kanban', 'andon', 'standup', 'evening', 'chat', 'progress'];
+const TOOLS: ToolId[] = ['kanban', 'andon', 'standup', 'evening', 'chat', 'progress', 'retro'];
 const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.everything, PLAYERS.mover].flatMap((p) =>
   [1, 2, 3, 4, 5].map((seed) => playThrough(p, seed)),
 ).concat(Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4, 5].map((seed) => playActions(seed, a))));
 
-/** 画面のボタンから作れる操作をすべて並べる */
-function offered(state: GameState): MorningAction[] {
-  const { tools } = publicMorning(state);
+/** 画面のボタンから作れる操作をすべて並べる。chosen は、同じ朝にもう選んだ操作 */
+function offered(state: GameState, chosen: readonly MorningAction[] = []): MorningAction[] {
+  const tools = chosen.reduce(toolsAfter, publicMorning(state).tools);
   return TOOLS.flatMap((tool) =>
-    picksFor(tools, tool).flatMap((pick): MorningAction[] => {
+    picksFor(tools, tool, chosen).flatMap((pick): MorningAction[] => {
       const direct = actionWithoutSpot(pick);
       return direct ? [direct] : spotsFor(tools, needsSpot(pick)!).map((spot) => actionAt(pick, spot));
     }),
@@ -68,6 +69,7 @@ describe('朝の操作', () => {
   /** 作れる操作を、できるかどうかに関係なくすべて並べる */
   const everyAction = (): MorningAction[] =>
     TOOLS.flatMap((tool): MorningAction[] => {
+      if (tool === 'retro') return [{ type: 'hold', tool }];
       if (!isSpotTool(tool)) return [{ type: 'place', tool }, { type: 'remove', tool }];
       const froms = ALL_SPOTS.flatMap((from) => [
         { type: 'remove', tool, from } as const,
@@ -111,6 +113,7 @@ describe('朝の操作', () => {
         evening: state.tools.evening,
         chat: Boolean(state.tools.chat),
         progress: state.tools.progress,
+        retro: false,
       });
       expect(boards.map((b) => b.spot)).toEqual(tools.kanban);
       for (const [i, { cards }] of boards.entries())
@@ -122,9 +125,50 @@ describe('朝の操作', () => {
   test('選んだ操作の見え方は、始めたあとの置き方と同じ', () => {
     for (const state of mornings)
       for (const action of offered(state))
-        expect(toolsAfter(publicMorning(state).tools, action)).toEqual(
+        // ふりかえりは1日で終わるので、次の朝には残らない
+        expect({ ...toolsAfter(publicMorning(state).tools, action), retro: false }).toEqual(
           publicMorning(playDay(state, action)).tools,
         );
+  });
+
+  test('1つめを選んだあとに並べる操作も、どれも続けて始められる', () => {
+    let pairs = 0;
+    for (const state of [mornings[0]!, mornings[2]!, mornings.at(-1)!])
+      for (const first of offered(state))
+        for (const second of offered(state, [first])) {
+          pairs++;
+          const next = playDay(state, [first, second]);
+          const shown = [first, second].reduce(toolsAfter, publicMorning(state).tools);
+          expect({ ...shown, retro: false }).toEqual(publicMorning(next).tools);
+        }
+    expect(pairs).toBeGreaterThan(500);
+  });
+
+  test('今朝変えた場は、取り消すほかに変えられない', () => {
+    const { tools } = publicMorning(mornings[0]!);
+    const chosen = [{ type: 'place', tool: 'kanban', spot: 'tea' }, STANDUP] satisfies MorningAction[];
+    const after = chosen.reduce(toolsAfter, tools);
+    expect(picksFor(after, 'standup', chosen)).toEqual([]);
+    expect(picksFor(after, 'kanban', chosen)).toEqual([{ tool: 'kanban', verb: 'add' }]);
+    expect(picksFor(after, 'retro', chosen)).toEqual([{ tool: 'retro', verb: 'hold' }]);
+  });
+
+  test('どれを取り消しても、残りの操作で始められる', () => {
+    for (const state of [mornings[0]!, mornings[2]!, mornings.at(-1)!]) {
+      const { tools } = publicMorning(state);
+      for (const first of offered(state))
+        for (const second of offered(state, [first]))
+          for (const index of [0, 1]) {
+            const left = withoutAction(tools, [first, second], index);
+            expect(left.length).toBeLessThanOrEqual(1);
+            expect(() => playDay(state, left)).not.toThrow();
+          }
+    }
+    // 1つめを取り消すと、2つめに置いた場が1つめになる
+    const board = (type: 'place' | 'add', spot: SpotId): MorningAction => ({ type, tool: 'kanban', spot });
+    expect(
+      withoutAction(publicMorning(mornings[0]!).tools, [board('place', 'tea'), board('add', 'line')], 0),
+    ).toEqual([board('place', 'line')]);
   });
 });
 

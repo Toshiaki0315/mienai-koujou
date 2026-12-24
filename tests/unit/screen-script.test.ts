@@ -50,9 +50,11 @@ describe.each(GAMES)('%s', (_, states) => {
   const days = daysOf(states);
 
   test('歩く時間には、passed の場所の前にだけ立ち、ほかの場所には近づかない', () => {
-    for (const { log, script } of days)
+    for (const { log, script, state } of days)
       for (const tick of BALANCE.walkTicks)
         for (const m of MEMBERS) {
+          // ふりかえりの日の17時台は、歩かずに会議室へ集まる
+          if (publicDay(state, log.day).hours[tick]!.retro) continue;
           const path = pathIn(script, m, tick);
           for (const spot of SPOTS) {
             if (spot === OWN_SPOT[m]) continue;
@@ -106,20 +108,24 @@ describe.each(GAMES)('%s', (_, states) => {
   });
 
   test('助け合いの2人は、行ってから解けるまで、相手の席に並んでいる', () => {
-    /** その日に始まった、i 番目の助け合いが解ける時刻 */
-    const solvedAt = (script: DayScript, i: number) =>
-      script.helps.filter((h) => h.leaveAt !== null)[i]!.solvedAt;
     for (const { log, script, state } of days) {
       const view = publicDay(state, log.day);
       const starts = log.ticks.flatMap(({ events }, tick) =>
         events.flatMap((e) => (e.type === 'help_started' ? [{ ...e, tick }] : [])),
       );
-      expect(script.slow).toHaveLength(starts.length);
+      const helps = script.helps.filter((h) => h.leaveAt !== null);
+      expect(helps.map(({ helper, owner }) => [helper, owner])).toEqual(
+        starts.map(({ helper, owner }) => [helper, owner]),
+      );
       starts.forEach(({ helper, owner }, i) => {
-        for (const time of [script.slow[i]!.to, script.slow[i]!.to + 0.7, solvedAt(script, i)]) {
+        const { arriveAt, solvedAt } = helps[i]!;
+        for (const time of [arriveAt, arriveAt + 0.7, solvedAt]) {
           if (time > DAY_END) continue;
-          // 助け合いの最中でも、会には3人とも出る。解けるのは、席に戻ってから
-          const inMeeting = view.hours[Math.floor(time)]?.meeting && time % 1 < 0.8;
+          // 助け合いの最中でも、会には全員が出る。解けるのは、席に戻ってから
+          if (time > solvedAt) continue;
+          const hour = view.hours[Math.floor(time)];
+          const inMeeting =
+            (hour?.meeting && time % 1 < 0.8) || (hour?.retro && time % 1 < 0.91);
           if (inMeeting) continue;
           const beside = standingPoint(besideSeatOf(owner, helper));
           expect(distance(poseAt(script, helper, time).point, beside)).toBeLessThan(0.01);

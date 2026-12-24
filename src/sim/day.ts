@@ -1,9 +1,8 @@
 // 1日の進み方。SPEC.md 4.3。手順の番号は仕様と同じ。
 
-import { BALANCE, MEMBERS, OWN_SPOT, SHARED_SPOTS } from './balance';
-import { forEachMember } from './create';
+import { BALANCE, forEachMember, MEMBERS, OWN_SPOT, SHARED_SPOTS } from './balance';
 import { hiddenCause, isOnBoard, isWrittenOn, overloadOf } from './hidden';
-import { applyAction, loseTime } from './morning';
+import { applyActions, loseTime } from './morning';
 import { createRng, type Rng } from './rng';
 import { addTrust, clamp, honestyOf, trustLevelOf } from './trust';
 import type {
@@ -22,7 +21,11 @@ import type {
 /** 小数の足し算のずれで、終わったはずの作業が残らないようにする */
 const EPSILON = 1e-9;
 
-const ALL_SPOTS: readonly SpotId[] = [...SHARED_SPOTS, ...Object.values(OWN_SPOT), 'meeting'];
+const ALL_SPOTS: readonly SpotId[] = [
+  ...SHARED_SPOTS,
+  ...new Set(Object.values(OWN_SPOT)),
+  'meeting',
+];
 
 /** 1日を進めるあいだだけ使うもの。Hour と中身を共有するので、項目を代入し直さない */
 interface Today {
@@ -142,7 +145,7 @@ function sayOk(hour: Hour, member: MemberId): void {
   hour.keptQuiet.add(member);
 }
 
-/** 手順1。朝会と夕会。ボードがあれば、1枚目の前で開く */
+/** 手順1。朝会と夕会。1枚目のボードの前で開く。ボードがなければ会議室 */
 function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   const { state, rng, overhead } = hour;
   const [board] = state.tools.kanban;
@@ -175,12 +178,20 @@ function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
 
   const { baseHours, hoursPerIssue, maxHours, gatherHours } = BALANCE.standup;
   loseTime(state, overhead, kind, Math.min(maxHours, baseHours + issues * hoursPerIssue));
-  if (board) {
-    const fromAfar = MEMBERS.filter(
-      (m) => OWN_SPOT[m] !== board.spot && !state.members[m].habits.includes(board.spot),
-    );
-    loseTime(state, overhead, 'gather', gatherHours, fromAfar);
-  }
+  const spot = board?.spot ?? 'meeting';
+  const fromAfar = MEMBERS.filter(
+    (m) => OWN_SPOT[m] !== spot && !state.members[m].habits.includes(spot),
+  );
+  loseTime(state, overhead, 'gather', gatherHours, fromAfar);
+}
+
+/** 手順1。ふりかえり。進め方を話し合う場なので、個々の詰まりは話に出ない */
+function holdRetro({ state, overhead, events }: Hour): void {
+  const { hours, trust, moreActions } = BALANCE.retro;
+  loseTime(state, overhead, 'retro', hours);
+  for (const m of MEMBERS) addTrust(state.members[m], trust);
+  state.morningLimit += moreActions;
+  events.push({ type: 'retro_held' });
 }
 
 function passChance(state: GameState, member: MemberId, spot: SpotId): number {
@@ -358,13 +369,15 @@ function activityOf(state: GameState, member: MemberId): Activity {
 
 /** 手順6 */
 function record({ state, rng, passed, events }: Hour): TickLog {
+  // ふりかえりの1時間は、全員が会議室にいる
+  const isAtDesk = !events.some((e) => e.type === 'retro_held');
   return {
     members: forEachMember((member) => {
       const activity = activityOf(state, member);
       const { stuck, other } = BALANCE.standUpChance;
       return {
         activity,
-        stoodUp: chance(rng, activity === 'stuck' ? stuck : other),
+        stoodUp: chance(rng, activity === 'stuck' ? stuck : other) && isAtDesk,
         passed: passed[member],
         trustLevel: trustLevelOf(state.members[member].trust),
       };
@@ -487,7 +500,10 @@ function closeDay({ state, overhead }: Today): void {
 }
 
 /** 朝の操作を受けて 1 日ぶん進め、history に DayLog を足す。できない操作なら例外 */
-export function playDay(before: GameState, action: MorningAction): GameState {
+export function playDay(
+  before: GameState,
+  morning: MorningAction | readonly MorningAction[],
+): GameState {
   if (before.day > BALANCE.days) throw new Error('10日間は終わりました');
 
   // 過去の記録は書き換えないので、そのまま引き継ぐ
@@ -498,6 +514,7 @@ export function playDay(before: GameState, action: MorningAction): GameState {
     overhead: {
       standup: 0,
       evening: 0,
+      retro: 0,
       gather: 0,
       kanban: 0,
       duplicate: 0,
@@ -513,11 +530,12 @@ export function playDay(before: GameState, action: MorningAction): GameState {
     ringers: [],
     toldToday: new Set(),
     consideredPosting: new Set(),
-    seen: { sato: [], tanaka: [], suzuki: [] },
+    seen: forEachMember(() => []),
     puzzled: new Set(),
   };
   const { day } = before;
-  applyAction(state, today.overhead, action);
+  const actions = [morning].flat().filter((a) => a.type !== 'none');
+  applyActions(state, today.overhead, actions);
 
   const ticks = Array.from({ length: BALANCE.ticksPerDay }, (_, tick) => {
     const hour: Hour = {
@@ -528,7 +546,8 @@ export function playDay(before: GameState, action: MorningAction): GameState {
     };
     if (tick === 0 && state.tools.standup) holdMeeting(hour, 'standup');
     if (tick === BALANCE.evening.tick && state.tools.evening) holdMeeting(hour, 'evening');
-    if (BALANCE.walkTicks.some((t) => t === tick)) walk(hour);
+    if (tick === BALANCE.retro.tick && state.tools.retro) holdRetro(hour);
+    else if (BALANCE.walkTicks.some((t) => t === tick)) walk(hour);
     ringAndon(hour);
     postToChat(hour);
     goHelp(hour);
@@ -537,13 +556,14 @@ export function playDay(before: GameState, action: MorningAction): GameState {
     return log;
   });
   closeDay(today);
+  state.tools.retro = false;
 
   return {
     ...state,
     day: day + 1,
     history: [
       ...before.history,
-      { day, action: { ...action }, check: null, ticks, overhead: today.overhead },
+      { day, actions: structuredClone(actions), check: null, ticks, overhead: today.overhead },
     ],
     rng: today.rng.state(),
   };

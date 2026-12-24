@@ -1,6 +1,6 @@
 // ゲームの用意。SPEC.md 4.1
 
-import { BALANCE, MEMBERS, SHARED_SPOTS } from './balance';
+import { BALANCE, DEPT, forEachMember, MEMBERS, SHARED_SPOTS } from './balance';
 import { createRng, type Rng } from './rng';
 import type { Block, GameState, MemberId, MemberState, SpotId } from './types';
 
@@ -19,28 +19,24 @@ function pick<T>(rng: Rng, items: readonly T[], count: number): T[] {
   });
 }
 
-export const forEachMember = <T>(make: (member: MemberId) => T): Record<MemberId, T> => ({
-  sato: make('sato'),
-  tanaka: make('tanaka'),
-  suzuki: make('suzuki'),
-});
-
 /** 共用の場所ごとに、誰がふだん通るか。全員がふだん通るのは1か所だけ */
 function assignHabits(rng: Rng): Record<MemberId, SpotId[]> {
   const everyoneAt = pick(rng, SHARED_SPOTS, 1)[0]!;
   const habits = forEachMember<SpotId[]>(() => []);
+  const { few, many, manyChance } = BALANCE.habitPeople;
   for (const spot of SHARED_SPOTS) {
     const people =
       spot === everyoneAt
         ? MEMBERS
-        : pick(rng, MEMBERS, rng.next() < BALANCE.habitOfTwoChance ? 2 : 1);
+        : pick(rng, MEMBERS, rng.next() < manyChance ? many : few);
     for (const member of people) habits[member].push(spot);
   }
   return habits;
 }
 
 function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): Block[] {
-  const others = MEMBERS.filter((m) => m !== owner);
+  // 解き方を知っているのは、ほかの部署の誰か1人
+  const others = MEMBERS.filter((m) => DEPT[m] !== DEPT[owner]);
   return pick(rng, [...cardHours.keys()], BALANCE.blocksPerMember)
     .sort((a, b) => a - b)
     .map((card, i) => ({
@@ -82,6 +78,7 @@ export function createGame(seed: number): GameState {
   return {
     seed,
     day: 1,
+    morningLimit: BALANCE.morningLimit,
     tools: {
       kanban: [],
       andon: [],
@@ -89,6 +86,7 @@ export function createGame(seed: number): GameState {
       evening: false,
       chat: null,
       progress: false,
+      retro: false,
     },
     members,
     blocks,

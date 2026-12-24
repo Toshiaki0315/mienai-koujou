@@ -1,7 +1,7 @@
 // 単体テスト用に、決まった状況の工場を作る。
 
 import { createGame, playDay } from '../../src/sim';
-import { BALANCE, MEMBERS } from '../../src/sim/balance';
+import { BALANCE, forEachMember, MEMBERS } from '../../src/sim/balance';
 import type {
   Block,
   Board,
@@ -14,6 +14,10 @@ import type {
 
 export const NONE: MorningAction = { type: 'none' };
 export const STANDUP: MorningAction = { type: 'place', tool: 'standup' };
+export const RETRO: MorningAction = { type: 'hold', tool: 'retro' };
+
+/** 朝の操作。いくつかあれば、した順に並べる */
+export type Morning = MorningAction | readonly MorningAction[];
 
 export const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 
@@ -66,18 +70,18 @@ export function playDays(state: GameState, count: number, action = NONE): GameSt
 export const blankBoard = (spot: SpotId, freshness = 0.9): Board => ({
   spot,
   freshness,
-  cards: { sato: null, tanaka: null, suzuki: null },
+  cards: forEachMember(() => null),
 });
 
 /** 何日目の朝に何をするかを並べて、10日間を遊ぶ */
-export function playActions(seed: number, actions: Record<number, MorningAction>): GameState {
+export function playActions(seed: number, actions: Record<number, Morning>): GameState {
   let state = createGame(seed);
   while (state.day <= BALANCE.days) state = playDay(state, actions[state.day] ?? NONE);
   return state;
 }
 
 /** 新しい場を入れた遊び方。どの場も、どれかには出てくる */
-export const CROWDED: Record<string, Record<number, MorningAction>> = {
+export const CROWDED: Record<string, Record<number, Morning>> = {
   夕会とチャット: { 1: { type: 'place', tool: 'evening' }, 2: { type: 'place', tool: 'chat' } },
   'ボード3枚と、朝会と夕会': {
     1: STANDUP,
@@ -95,6 +99,17 @@ export const CROWDED: Record<string, Record<number, MorningAction>> = {
     4: { type: 'place', tool: 'progress' },
     6: { type: 'place', tool: 'chat' },
     8: { type: 'remove', tool: 'andon', from: 'itdesk' },
+  },
+  '1朝に2つずつと、ふりかえり': {
+    1: [STANDUP, RETRO],
+    2: [{ type: 'place', tool: 'kanban', spot: 'tea' }, { type: 'place', tool: 'evening' }],
+    3: [RETRO, { type: 'place', tool: 'chat' }],
+    5: [
+      { type: 'remove', tool: 'chat' },
+      { type: 'remove', tool: 'evening' },
+      { type: 'move', tool: 'kanban', spot: 'meeting' },
+      RETRO,
+    ],
   },
 };
 
