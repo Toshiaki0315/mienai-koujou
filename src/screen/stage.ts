@@ -7,10 +7,11 @@ import { button, el } from './dom';
 import { Floor, MEMBER_COLOR, type Scene } from './floor';
 import { COLS, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
-import { MEMBER_NAME, MEMBER_ROLE, san, SPOT_NAME } from './words';
+import { MEMBER_NAME, MEMBER_ROLE, san, SPOT_NAME, TOOL_NAME } from './words';
 
-/** 吹き出し。issue が null なら「順調です」 */
+/** 吹き出し。issue が null なら「順調です」。post は、声ではなくチャットへの書き込み */
 export interface Speech {
+  type: 'speech' | 'post';
   member: MemberId;
   issue: Issue | null;
 }
@@ -101,18 +102,24 @@ export class Stage {
   }
 
   private showSpeeches(speeches: readonly Speech[], pointOf: (member: MemberId) => Point): void {
-    const key = speeches.map((s) => s.member).join();
-    if (key === this.shownSpeeches) return;
+    const key = speeches.map((s) => `${s.type}-${s.member}-${s.issue?.text}`).join();
+    const points = speeches.map((s) => pointOf(s.member));
+    // チャットは歩きながらも書けるので、吹き出しも一緒に動かす
+    if (key === this.shownSpeeches) {
+      if (speeches.some((s) => s.type === 'post')) this.placeBubbles(points);
+      return;
+    }
     this.shownSpeeches = key;
     this.bubbles.replaceChildren(
-      ...speeches.map(({ member, issue }) => {
-        const bubble = el('p', 'bubble');
+      ...speeches.map(({ type, member, issue }) => {
+        const bubble = el('p', type === 'post' ? 'bubble post' : 'bubble');
         bubble.append(el('b', '', MEMBER_NAME[member]), issue?.text ?? '順調です');
+        if (type === 'post') bubble.prepend(el('small', '', TOOL_NAME.chat));
         bubble.style.setProperty('--who', MEMBER_COLOR[member]);
         return bubble;
       }),
     );
-    this.placeBubbles(speeches.map((s) => pointOf(s.member)));
+    this.placeBubbles(points);
   }
 
   /** 吹き出しを頭の上に出す。床からはみ出さず、重ならないように動かす */

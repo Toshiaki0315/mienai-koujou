@@ -2,7 +2,16 @@
 
 import { BALANCE, MEMBERS } from './balance';
 import { forEachMember } from './create';
-import type { DayLog, GameState, MorningAction, OverheadKind, MemberId } from './types';
+import type {
+  DayLog,
+  GameState,
+  MemberId,
+  MorningAction,
+  OverheadKind,
+  SpotId,
+  SpotTool,
+  ToolId,
+} from './types';
 
 /** その人の借りに積み、場に使った時間としても残す */
 export function loseTime(
@@ -21,7 +30,70 @@ function forgetBoardVisits(state: GameState): void {
   for (const block of state.blocks) {
     block.overlooked = false;
     block.notUpdated = false;
+    if (block.overload === 'confused') block.overload = null;
   }
+}
+
+/** 知らせの場をなくしたら、そこで埋もれたことも忘れる */
+function forgetIgnored(state: GameState): void {
+  for (const block of state.blocks) if (block.overload === 'ignored') block.overload = null;
+}
+
+const isSpotTool = (tool: ToolId): tool is SpotTool => tool === 'kanban' || tool === 'andon';
+
+/** 動かすか外す場が、置いた順の何番目か。1つだけなら from はなくてもよい */
+function whichOne(placed: readonly { spot: SpotId }[], tool: SpotTool, from?: SpotId): number {
+  if (!placed.length) throw new Error(`まだ置いていません: ${tool}`);
+  if (from === undefined && placed.length > 1)
+    throw new Error(`2つ以上あるので、どれのことかを示してください: ${tool}`);
+  const index = from === undefined ? 0 : placed.findIndex((p) => p.spot === from);
+  if (index < 0) throw new Error(`そこにはありません: ${tool} ${from}`);
+  return index;
+}
+
+/** 場所に置く場の操作 */
+type SpotAction =
+  | Extract<MorningAction, { tool: SpotTool; spot: SpotId }>
+  | { type: 'remove'; tool: SpotTool; from?: SpotId };
+
+function applyToSpot(
+  state: GameState,
+  overhead: DayLog['overhead'],
+  action: SpotAction,
+): void {
+  const { tools } = state;
+  const { tool } = action;
+  const placed: { spot: SpotId }[] = tools[tool];
+  const refuseTaken = (others: readonly { spot: SpotId }[], spot: SpotId) => {
+    if (others.some((p) => p.spot === spot))
+      throw new Error(`同じ場所には置けません: ${tool} ${spot}`);
+  };
+
+  if (action.type === 'place' || action.type === 'add') {
+    if (action.type === 'place' && placed.length) throw new Error(`すでに置いてあります: ${tool}`);
+    if (action.type === 'add' && !placed.length) throw new Error(`まだ置いていません: ${tool}`);
+    refuseTaken(placed, action.spot);
+    if (tool === 'andon') tools.andon.push({ spot: action.spot });
+    else
+      tools.kanban.push({
+        spot: action.spot,
+        freshness: BALANCE.kanban.freshStart,
+        cards: forEachMember(() => null),
+      });
+    return;
+  }
+
+  const index = whichOne(placed, tool, action.from);
+  if (action.type === 'remove') {
+    placed.splice(index, 1);
+    if (tool === 'andon') forgetIgnored(state);
+  } else {
+    refuseTaken(placed.filter((_, i) => i !== index), action.spot);
+    placed[index]!.spot = action.spot;
+    if (tool === 'kanban') tools.kanban[index]!.freshness = BALANCE.kanban.freshAfterMove;
+    loseTime(state, overhead, 'move', BALANCE.moveHours);
+  }
+  if (tool === 'kanban') forgetBoardVisits(state);
 }
 
 /** 朝の操作を state に反映する。できない操作なら例外 */
@@ -31,31 +103,20 @@ export function applyAction(
   action: MorningAction,
 ): void {
   if (action.type === 'none') return;
-  const { tools } = state;
-  const isPlaced = Boolean(tools[action.tool]);
-
-  if (action.type === 'place') {
-    if (isPlaced) throw new Error(`すでに置いてあります: ${action.tool}`);
-    if (action.tool === 'standup') tools.standup = true;
-    else if (action.tool === 'andon') tools.andon = { spot: action.spot };
-    else
-      tools.kanban = {
-        spot: action.spot,
-        freshness: BALANCE.kanban.freshStart,
-        cards: forEachMember(() => null),
-      };
+  if (isSpotTool(action.tool)) {
+    applyToSpot(state, overhead, action as SpotAction);
     return;
   }
 
-  if (!isPlaced) throw new Error(`まだ置いていません: ${action.tool}`);
-
-  if (action.type === 'remove') {
-    if (action.tool === 'standup') tools.standup = false;
-    else tools[action.tool] = null;
+  const { tools } = state;
+  const { tool } = action;
+  const starts = action.type === 'place';
+  if (Boolean(tools[tool]) === starts)
+    throw new Error(starts ? `すでに置いてあります: ${tool}` : `まだ置いていません: ${tool}`);
+  if (tool === 'chat') {
+    tools.chat = starts ? { attention: BALANCE.chat.attentionStart } : null;
+    if (!starts) forgetIgnored(state);
   } else {
-    tools[action.tool]!.spot = action.spot;
-    if (action.tool === 'kanban') tools.kanban!.freshness = BALANCE.kanban.freshAfterMove;
-    loseTime(state, overhead, 'move', BALANCE.moveHours);
+    tools[tool] = starts;
   }
-  if (action.tool === 'kanban') forgetBoardVisits(state);
 }

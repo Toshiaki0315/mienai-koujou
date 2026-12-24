@@ -3,7 +3,7 @@
 import { BALANCE, MEMBERS } from '../sim/balance';
 import type { MemberId, Moment, SpotId } from '../sim/types';
 import { ALL_SPOTS } from './morning';
-import type { PublicBoard, PublicDay } from './public-day';
+import type { PlacedBoard, PublicDay } from './public-day';
 
 export type Footprints = Record<SpotId, Record<MemberId, number>>;
 
@@ -29,11 +29,17 @@ export function fadeOf(updatedAt: Moment, now: Moment): number {
   return Math.min(1, Math.max(0, hours - 1) / FADED_HOURS);
 }
 
-export function fadesOf(board: PublicBoard | null, now: Moment): Record<MemberId, number> {
-  const fades = { sato: 0, tanaka: 0, suzuki: 0 };
-  for (const m of MEMBERS) {
-    const card = board?.[m];
-    if (card) fades[m] = fadeOf(card.updatedAt, now);
-  }
-  return fades;
+/** ボード1枚と、札ごとの色あせ */
+export interface BoardView extends PlacedBoard {
+  fades: Record<MemberId, number>;
 }
+
+export const withFades = (boards: readonly PlacedBoard[], now: Moment): BoardView[] =>
+  boards.map((board) => {
+    const fades = { sato: 0, tanaka: 0, suzuki: 0 };
+    for (const m of MEMBERS) {
+      const card = board.cards[m];
+      if (card) fades[m] = fadeOf(card.updatedAt, now);
+    }
+    return { ...board, fades };
+  });

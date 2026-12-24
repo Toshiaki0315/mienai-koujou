@@ -12,6 +12,7 @@ import type {
   MemberId,
   Moment,
   OverheadKind,
+  Overload,
 } from '../sim/types';
 import { assignIssues, type Issue } from './words';
 
@@ -22,8 +23,17 @@ export const WEEK_HOURS = BALANCE.daysPerWeek * BALANCE.ticksPerDay;
 /** 見えていない時間がこれ以上続いたら、一瞬止まってことばを添える */
 export const LONG_GAP_HOURS = 3;
 
+/** 答え合わせで分けて見せる理由。5章の理由に、場が多すぎて伝わらなかったことを加えたもの */
+export type Cause = HiddenCause | Overload;
+
 /** 見えていなかった理由。同じ理由でも、札に書いてあったかでことばが変わる */
-export type Reason = Pick<HiddenBlock, 'cause' | 'onBoard'>;
+export interface Reason {
+  cause: Cause;
+  onBoard: boolean;
+}
+
+/** 場が多すぎて伝わらなかったのなら、そのことを理由にする */
+const causeOf = ({ cause, overload }: HiddenBlock): Cause => overload ?? cause;
 
 /** 週の始まりからの時間。to は含まない */
 export interface Span {
@@ -70,25 +80,31 @@ export interface WeekReview {
   >;
   gaps: Gap[];
   troubles: Trouble[];
-  hidden: Record<HiddenCause, number>;
+  hidden: Record<Cause, number>;
   /** 3人の合計時間 */
   overhead: Record<OverheadKind, number>;
 }
 
 /** 5章の判定順。同じ長さなら、上にあるものを選ぶ */
-export const CAUSES: readonly HiddenCause[] = [
+export const CAUSES: readonly Cause[] = [
   'no_place',
   'unnoticed',
+  'ignored',
+  'confused',
   'stale',
   'no_chance',
   'unsaid',
 ];
 export const OVERHEADS: readonly OverheadKind[] = [
   'standup',
+  'evening',
   'gather',
   'kanban',
+  'confusion',
   'duplicate',
   'andon',
+  'chat',
+  'progress',
   'move',
   'check',
 ];
@@ -97,7 +113,7 @@ const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 export const totalOf = (hours: Record<string, number>) => sum(Object.values(hours));
 
 /** いちばん長かった理由。見えていない時間がなければ null */
-export function longestCause(hidden: Record<HiddenCause, number>): HiddenCause | null {
+export function longestCause(hidden: Record<Cause, number>): Cause | null {
   const longest = CAUSES.reduce((a, b) => (hidden[b] > hidden[a] ? b : a));
   return hidden[longest] > 0 ? longest : null;
 }
@@ -107,12 +123,12 @@ export const addHidden = (a: WeekReview['hidden'], b: WeekReview['hidden']) =>
 
 /** 続いているあいだの理由を1つにまとめる。いちばん長かった理由と、そのときの札の様子 */
 function mainReason(hours: readonly HiddenBlock[]): Reason | null {
-  const count = (cause: HiddenCause) => hours.filter((h) => h.cause === cause).length;
+  const count = (cause: Cause) => hours.filter((h) => causeOf(h) === cause).length;
   const cause = longestCause(
     Object.fromEntries(CAUSES.map((c) => [c, count(c)])) as WeekReview['hidden'],
   );
   if (!cause) return null;
-  const same = hours.filter((h) => h.cause === cause);
+  const same = hours.filter((h) => causeOf(h) === cause);
   return { cause, onBoard: same.filter((h) => h.onBoard).length * 2 > same.length };
 }
 
@@ -178,8 +194,8 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
     suzuki: reviewMember('suzuki'),
   };
 
-  const hiddenHours = (cause: HiddenCause) =>
-    sum(hours.map(({ tick }) => tick.hidden.filter((h) => h.cause === cause).length));
+  const hiddenHours = (cause: Cause) =>
+    sum(hours.map(({ tick }) => tick.hidden.filter((h) => causeOf(h) === cause).length));
   const overheadHours = (kind: OverheadKind) => sum(logs.map((log: DayLog) => log.overhead[kind]));
   return {
     week,

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { BALANCE, MEMBERS } from '../../src/sim/balance';
 import type { DayLog } from '../../src/sim/types';
 import { cameraAt, MAX_ZOOM, WIDE } from '../../src/screen/camera';
-import { besideSeatOf, COLS, ROWS, standingPoint, type Point } from '../../src/screen/layout';
+import { besideSeatOf, COLS, ROWS, SEAT, standingPoint, type Point } from '../../src/screen/layout';
 import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
 import { publicDay } from '../../src/screen/public-day';
 import {
@@ -17,12 +17,17 @@ import {
   type DayScript,
 } from '../../src/screen/script';
 import { PLAYERS, playThrough } from '../acceptance/players';
+import { CROWDED, playActions } from './helpers';
 
 const GAMES = [PLAYERS.facilitator, PLAYERS.everything, PLAYERS.mover, PLAYERS.kanbanOnly].flatMap(
   (player) => [1, 2, 3, 4, 5, 6].map((seed) => playThrough(player, seed)),
-);
-const PLAYED: { log: DayLog; script: DayScript }[][] = GAMES.map((state) =>
-  state.history.map((log) => ({ log, script: writeScript(publicDay(state, log.day)) })),
+).concat(Object.values(CROWDED).flatMap((a) => [1, 2, 3].map((seed) => playActions(seed, a))));
+const PLAYED: { log: DayLog; script: DayScript; meetings: number[] }[][] = GAMES.map((state) =>
+  state.history.map((log) => {
+    const view = publicDay(state, log.day);
+    const meetings = view.hours.flatMap(({ meeting }, tick) => (meeting ? [tick] : []));
+    return { log, script: writeScript(view), meetings };
+  }),
 );
 const DAYS = PLAYED.flat();
 /** その日に「！」が出た助け合い */
@@ -101,12 +106,20 @@ describe('助け合いのあいだ', () => {
   });
 
   test('糸は、着いたときにもつれていて、戻ることなくほどけ、解けた瞬間にまっすぐになる', () => {
-    for (const { script } of DAYS)
+    for (const { script, meetings } of DAYS)
       for (const help of script.helps) {
         let before = 0;
         for (const time of times(script, 0.05)) {
           if (time < help.arriveAt || time >= help.solvedAt) continue;
-          const { progress } = knotAt(script, time)!;
+          const knot = knotAt(script, time);
+          if (!knot) {
+            // 糸が消えるのは、会に出ていて、2人が席にいないあいだだけ
+            const seat = SEAT[help.owner];
+            expect(distance(poseAt(script, help.owner, time).point, seat)).toBeGreaterThan(0);
+            expect(meetings.some((tick) => tick <= time && time < tick + 0.8)).toBe(true);
+            continue;
+          }
+          const { progress } = knot;
           expect(progress).toBeGreaterThanOrEqual(before);
           expect(progress).toBeLessThan(1);
           before = progress;

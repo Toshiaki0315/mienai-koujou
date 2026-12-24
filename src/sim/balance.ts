@@ -75,8 +75,35 @@ export const BALANCE = {
   },
   standup: { baseHours: 0.25, hoursPerIssue: 0.25, maxHours: 1, gatherHours: 0.25 },
   andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
-  /** 場が3つ置かれている日の二重記入 */
-  duplicateHours: 0.75,
+  /** 夕会を開く時間（16時台）。長さの決まり方は朝会と同じ。一日の終わりは、少し言い出しにくい */
+  evening: { tick: 6, tellChance: 0.8 },
+  chat: {
+    /** 書き込みに気づく確率。毎日下がっていく */
+    attentionStart: 0.9,
+    attentionDown: -0.1,
+    attentionMin: 0.3,
+    /** 書き込みに気づいて手が止まる時間 */
+    interruptHours: 0.25,
+    /** 毎日、流れを追う時間 */
+    readHours: 0.25,
+  },
+  /** 進み具合表。付けていれば、止まったことに自分ですぐ気づく */
+  progress: {
+    writeHours: 0.25,
+    /** 夕方に止まったままの人は、遅れが表に残って気まずくなる */
+    behindTrust: -3,
+  },
+
+  // 場が増えすぎたとき
+  /** 知らせに気づく確率。あんどんとチャットを合わせて1つ、2つ、3つ、4つ以上のとき */
+  noticeChance: [1, 0.7, 0.5, 0.35],
+  /** 食い違う札を見た人の、確かめる手間と、赤い札を信じる確率 */
+  confusion: { hours: 0.25, believeChance: 0.5 },
+  /**
+   * 二重に書く手間。伝える場の種類（会、かんばん、あんどん、チャット）が from つある日から、
+   * 1つ増えるごとに moreHours ずつ増える。朝会と夕会は、合わせて1種類と数える
+   */
+  duplicate: { from: 3, hours: 0.75, moreHours: 0.25 },
   /** ボードかあんどんを動かした日の、探す手間 */
   moveHours: 0.5,
 

@@ -3,9 +3,8 @@
 import { MEMBERS } from '../sim/balance';
 import type { MemberId, SpotId } from '../sim/types';
 import { MAX_ZOOM } from './camera';
-import type { Footprints } from './evening';
+import type { BoardView, Footprints } from './evening';
 import { COLS, footprintPoint, ROWS, SEAT, SPOT, type Point } from './layout';
-import type { PublicBoard } from './public-day';
 import type { Cue, Focus, Pose } from './script';
 import { MEMBER_NAME } from './words';
 
@@ -43,11 +42,11 @@ export interface Scene {
   /** 夕方は、みんな帰ったあとなので null */
   poses: Record<MemberId, Pose> | null;
   footprints: Footprints | null;
-  board: PublicBoard | null;
-  /** 札の色あせ。0 から 1 */
-  fades: Record<MemberId, number>;
-  kanban: SpotId | null;
-  andon: SpotId | null;
+  boards: readonly BoardView[];
+  andon: readonly SpotId[];
+  /** 席で使う道具。チャットは画面の色、進み具合表は机の上の紙で示す */
+  chat: boolean;
+  progress: boolean;
   cues: readonly Cue[];
   /** 助け合いの見せ場。ほかのときは、どれも null */
   focus: Focus | null;
@@ -91,11 +90,11 @@ export class Floor {
     ctx.drawImage(this.background, 0, 0);
     this.useCells(ctx);
     if (scene.footprints) drawFootprints(ctx, scene.footprints, this.printSize());
-    if (scene.kanban) drawBoard(ctx, SPOT[scene.kanban], scene, scene.andon === scene.kanban);
-    if (scene.andon) {
-      const ring = scene.cues.find((c) => c.type === 'ring');
+    for (const board of scene.boards) drawBoard(ctx, board, scene.andon.includes(board.spot));
+    for (const spot of scene.andon) {
+      const ring = scene.cues.find((c) => c.type === 'ring' && c.spot === spot);
       const progress = ring ? (scene.time - ring.from) / (ring.to - ring.from) : null;
-      drawAndon(ctx, SPOT[scene.andon], progress, scene.andon === scene.kanban);
+      drawAndon(ctx, SPOT[spot], progress, scene.boards.some((b) => b.spot === spot));
     }
 
     const { poses, focus, trail, knot } = scene;
@@ -107,7 +106,7 @@ export class Floor {
             draw: () => drawPerson(ctx, m, poses[m], gestureOf(m, scene, poses, size), scene.time, size),
           }))
         : [];
-      const desks = members.map((m) => ({ y: deskY(m), draw: () => drawDesk(ctx, m) }));
+      const desks = members.map((m) => ({ y: deskY(m), draw: () => drawDesk(ctx, m, scene) }));
       // 手前のものほど、あとに描く
       for (const item of [...people, ...desks].sort((a, b) => a.y - b.y)) item.draw();
     };
@@ -242,23 +241,31 @@ function drawRoom(ctx: Ctx): void {
 
 const deskY = (member: MemberId) => SEAT[member].y + (SEAT[member].y > 5 ? 0.62 : -0.62);
 
-function drawDesk(ctx: Ctx, member: MemberId): void {
+function drawDesk(ctx: Ctx, member: MemberId, { chat, progress }: Scene): void {
   const { x } = SEAT[member];
   const y = deskY(member);
   box(ctx, x - 0.75, y - 0.2, 1.5, 0.52, COLOR.desk, 0.07);
   box(ctx, x - 0.75, y - 0.2, 1.5, 0.4, COLOR.deskTop, 0.07);
   box(ctx, x + 0.2, y - 0.14, 0.42, 0.24, COLOR.paper, 0.03);
   box(ctx, x - 0.6, y - 0.12, 0.6, 0.1, COLOR.ink, 0.03);
+  if (chat) box(ctx, x - 0.55, y - 0.1, 0.5, 0.06, COLOR.lamp, 0.02);
+  if (progress) {
+    // 予定の線まで、目盛りが並んだ表
+    box(ctx, x + 0.2, y - 0.14, 0.42, 0.24, COLOR.paper, 0.03);
+    for (let i = 0; i < 4; i++)
+      box(ctx, x + 0.25 + i * 0.085, y - 0.01 - i * 0.025, 0.055, 0.08 + i * 0.025, COLOR.ok);
+  }
 }
 
-function drawBoard(ctx: Ctx, at: Point, { board, fades }: Scene, shared: boolean): void {
+function drawBoard(ctx: Ctx, { spot, cards, fades }: BoardView, shared: boolean): void {
+  const at = SPOT[spot];
   const x = at.x - (shared ? 0.2 : 0);
   stroke(ctx, [[x - 0.38, at.y - 0.3], [x - 0.38, at.y + 0.42]], COLOR.ink, 0.07);
   stroke(ctx, [[x + 0.38, at.y - 0.3], [x + 0.38, at.y + 0.42]], COLOR.ink, 0.07);
   box(ctx, x - 0.56, at.y - 0.5, 1.12, 0.7, COLOR.ink, 0.06);
   box(ctx, x - 0.51, at.y - 0.45, 1.02, 0.6, COLOR.paper, 0.04);
   MEMBERS.forEach((m, i) => {
-    const card = board?.[m];
+    const card = cards[m];
     const left = x - 0.45 + i * 0.315;
     box(ctx, left, at.y - 0.39, 0.27, 0.07, MEMBER_COLOR[m]);
     if (!card) return;
@@ -486,14 +493,14 @@ function drawMark(
   time: number,
   size: number,
 ): void {
-  if (cue.type !== 'alert' && cue.type !== 'solved') return;
+  if (cue.type !== 'alert' && cue.type !== 'solved' && cue.type !== 'puzzled') return;
   const progress = (time - cue.from) / (cue.to - cue.from);
   // 少し大きく飛び出してから、もとの大きさに落ち着く
   const t = Math.min(1, (time - cue.from) / 0.07) - 1;
   const pop = 1 + 2.7 * t ** 3 + 1.7 * t ** 2;
-  const members = cue.type === 'alert' ? [cue.member] : cue.members;
+  const members = cue.type === 'solved' ? cue.members : [cue.member];
   // 「！」は、着いたときに相手の顔に重ならないようにする
-  const others = cue.type === 'alert' ? MEMBERS : members;
+  const others = cue.type === 'solved' ? members : MEMBERS;
   if (cue.type === 'solved') drawClap(ctx, members, poses, time - cue.from, size);
   for (const member of members) {
     const { point } = poses[member];
@@ -513,6 +520,15 @@ function drawMark(
       disc(ctx, 0, 0, 0.3, COLOR.lamp);
       stroke(ctx, [[0, -0.15], [0, 0.03]], COLOR.ink, 0.1);
       disc(ctx, 0, 0.17, 0.055, COLOR.ink);
+    } else if (cue.type === 'puzzled') {
+      disc(ctx, 0, 0, 0.34, COLOR.ink);
+      disc(ctx, 0, 0, 0.3, COLOR.paper);
+      const hook = Array.from({ length: 13 }, (_, i): [number, number] => {
+        const angle = Math.PI * (-1 + (i / 12) * 1.35);
+        return [Math.cos(angle) * 0.1, -0.08 + Math.sin(angle) * 0.1];
+      });
+      stroke(ctx, [...hook, [0, 0.07]], COLOR.ink, 0.07);
+      disc(ctx, 0, 0.18, 0.05, COLOR.ink);
     } else {
       ctx.globalAlpha = 1 - progress * 0.6;
       for (let i = 0; i < 8; i++) {

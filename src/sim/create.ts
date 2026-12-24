@@ -59,6 +59,7 @@ function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): 
       unsaid: false,
       overlooked: false,
       notUpdated: false,
+      overload: null,
     }));
 }
 
@@ -81,7 +82,14 @@ export function createGame(seed: number): GameState {
   return {
     seed,
     day: 1,
-    tools: { kanban: null, standup: false, andon: null },
+    tools: {
+      kanban: [],
+      andon: [],
+      standup: false,
+      evening: false,
+      chat: null,
+      progress: false,
+    },
     members,
     blocks,
     history: [],

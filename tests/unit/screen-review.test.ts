@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { getResult, playDay } from '../../src/sim';
 import { BALANCE, MEMBERS } from '../../src/sim/balance';
-import type { GameState, HiddenCause } from '../../src/sim/types';
+import type { GameState } from '../../src/sim/types';
 import {
   addHidden,
   CAUSES,
@@ -15,6 +15,7 @@ import {
   reviewWeek,
   totalOf,
   WEEK_HOURS,
+  type Cause,
   type Week,
 } from '../../src/screen/review';
 import {
@@ -28,7 +29,7 @@ import {
   sinceLabel,
 } from '../../src/screen/review-words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { addOpenBlock, calmGame, playDays, SEEDS } from './helpers';
+import { addOpenBlock, calmGame, CROWDED, playActions, playDays, SEEDS } from './helpers';
 
 const WEEKS: readonly Week[] = [1, 2];
 const PLAYED = [
@@ -37,7 +38,9 @@ const PLAYED = [
   PLAYERS.kanbanOnly,
   PLAYERS.everything,
   PLAYERS.watcher,
-].flatMap((player) => SEEDS.slice(0, 20).map((seed) => playThrough(player, seed)));
+]
+  .flatMap((player) => SEEDS.slice(0, 20).map((seed) => playThrough(player, seed)))
+  .concat(Object.values(CROWDED).flatMap((a) => SEEDS.slice(0, 20).map((s) => playActions(s, a))));
 
 const logsOf = (state: GameState, week: Week) =>
   state.history.filter((d) => (week === 1 ? d.day <= 5 : d.day > 5));
@@ -70,7 +73,7 @@ describe('1週間のまとめ', () => {
         const { hidden, overhead, troubles } = reviewWeek(state, week);
         const logs = logsOf(state, week);
         const all = logs.flatMap((d) => d.ticks.flatMap((t) => t.hidden));
-        for (const c of CAUSES) expect(hidden[c]).toBe(all.filter((h) => h.cause === c).length);
+        for (const c of CAUSES) expect(hidden[c]).toBe(all.filter((h) => (h.overload ?? h.cause) === c).length);
         for (const k of OVERHEADS)
           expect(overhead[k]).toBeCloseTo(logs.reduce((n, d) => n + d.overhead[k], 0));
         expect(troubles.reduce((n, t) => n + t.hiddenHours, 0)).toBe(totalOf(hidden));
@@ -115,7 +118,7 @@ describe('1週間のまとめ', () => {
   });
 
   test('いちばん長い理由。同じ長さなら5章の表で上にあるもの、なければ null', () => {
-    const none: Record<HiddenCause, number> = { no_place: 0, unnoticed: 0, no_chance: 0, stale: 0, unsaid: 0 };
+    const none: Record<Cause, number> = { no_place: 0, unnoticed: 0, ignored: 0, confused: 0, no_chance: 0, stale: 0, unsaid: 0 };
     expect(longestCause(none)).toBeNull();
     expect(longestCause({ ...none, unsaid: 3, stale: 5 })).toBe('stale');
     expect(longestCause({ ...none, unsaid: 5, stale: 5, unnoticed: 5 })).toBe('unnoticed');
@@ -168,7 +171,7 @@ describe('描く時計', () => {
 
 describe('ことば', () => {
   test('5章の表のとおりに、同じ理由でも札に書いてあったかで言い分ける', () => {
-    const say = (cause: HiddenCause, onBoard: boolean) => reasonSentence({ cause, onBoard });
+    const say = (cause: Cause, onBoard: boolean) => reasonSentence({ cause, onBoard });
     expect(say('no_place', false)).toBe('伝える場がありませんでした');
     expect(say('unnoticed', false)).toBe('本人も、まだ気づいていませんでした');
     expect(say('stale', true)).toBe('ボードを見る習慣が薄れていました');
@@ -176,6 +179,10 @@ describe('ことば', () => {
     expect(say('no_chance', true)).toBe('書いてありましたが、解ける人が前を通っていません');
     expect(say('no_chance', false)).toBe('まだ伝える機会がありませんでした');
     expect(say('unsaid', false)).toBe('順調に見えていました。言い出しにくかったようです');
+    expect(say('ignored', false)).toBe('知らせは出ていましたが、埋もれていました');
+    expect(say('confused', true)).toBe(
+      'ボードごとに書いてあることが違い、どちらが本当かわかりませんでした',
+    );
   });
 
   test('仕様の例と同じ言い方になる', () => {

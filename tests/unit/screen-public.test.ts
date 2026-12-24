@@ -6,10 +6,11 @@ import type { Activity, GameState, HiddenCause } from '../../src/sim/types';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
 import { assignIssues } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
+import { CROWDED, playActions } from './helpers';
 
 const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.kanbanOnly, PLAYERS.everything].flatMap(
   (player) => [1, 2, 3, 4, 5].map((seed) => playThrough(player, seed)),
-);
+).concat(Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4, 5].map((seed) => playActions(seed, a))));
 const DAYS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 /** 見せてはいけないものだけを、でたらめに書き換える */
@@ -29,7 +30,7 @@ function scrambleReality(state: GameState): GameState {
         tick.members[m].trustLevel = 'low';
       }
       tick.hidden = [
-        { blockId: 'x', owner: 'sato', needs: 'tanaka', cause: 'unsaid' satisfies HiddenCause, onBoard: true },
+        { blockId: 'x', owner: 'sato', needs: 'tanaka', cause: 'unsaid' satisfies HiddenCause, overload: 'ignored', onBoard: true },
       ];
       tick.events = tick.events.filter((e) => e.type !== 'block_started' && e.type !== 'card_done');
       tick.events.unshift({ type: 'block_started', blockId: 'sato-1', owner: 'sato' });
@@ -41,7 +42,8 @@ function scrambleReality(state: GameState): GameState {
     fake.members[m].cardsDone = 0;
   }
   for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null });
-  if (fake.tools.kanban) fake.tools.kanban.freshness = 0.2;
+  for (const board of fake.tools.kanban) board.freshness = 0.2;
+  if (fake.tools.chat) fake.tools.chat.attention = 0;
   return fake;
 }
 
@@ -67,7 +69,7 @@ describe('昼の画面に渡すもの', () => {
       import: 'default',
       eager: true,
     });
-    const harmless = ['MemberId', 'Moment', 'MorningAction', 'SpotId', 'ToolId'];
+    const harmless = ['HabitTool', 'MemberId', 'Moment', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない

@@ -2,17 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { playDay } from '../../src/sim';
 import { MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import type { GameState, MemberId, SpotId } from '../../src/sim/types';
-import { addOpenBlock, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS, STANDUP } from './helpers';
+import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS, STANDUP } from './helpers';
 
 const everyoneAt = (state: GameState) =>
   SHARED_SPOTS.find((spot) => MEMBERS.every((m) => state.members[m].habits.includes(spot)))!;
 
 function withKanban(state: GameState, spot: SpotId): GameState {
-  state.tools.kanban = {
-    spot,
-    freshness: 0.9,
-    cards: { sato: null, tanaka: null, suzuki: null },
-  };
+  state.tools.kanban = [blankBoard(spot)];
   return state;
 }
 
@@ -98,7 +94,7 @@ describe('あんどん', () => {
       state.members.tanaka.habits = [...SHARED_SPOTS];
       addOpenBlock(state, 'sato', 'suzuki', { noticed: true });
       addOpenBlock(state, 'tanaka', 'suzuki', { noticed: true });
-      state.tools.andon = { spot: 'line' };
+      state.tools.andon = [{ spot: 'line' }];
       return lastDay(playDay(state, NONE));
     });
   }
@@ -133,7 +129,7 @@ describe('あんどん', () => {
 });
 
 describe('かんばんの鮮度', () => {
-  const freshness = (state: GameState) => state.tools.kanban!.freshness;
+  const freshness = (state: GameState) => state.tools.kanban[0]!.freshness;
   const placed = () => playDay(calmGame(), { type: 'place', tool: 'kanban', spot: 'tea' });
 
   test('朝会がなければ毎日0.1下がり、0.2で止まる', () => {
@@ -158,12 +154,12 @@ describe('かんばんの鮮度', () => {
       spot: 'line',
     });
     const withoutStandup = playDay(before, { type: 'remove', tool: 'standup' });
-    const cards = structuredClone(withoutStandup.tools.kanban!.cards);
+    const cards = structuredClone(withoutStandup.tools.kanban[0]!.cards);
     const moved = playDay(withoutStandup, { type: 'move', tool: 'kanban', spot: 'meeting' });
     expect(freshness(moved)).toBeCloseTo(0.5);
     expect(lastDay(moved).overhead.move).toBeCloseTo(1.5);
     expect(Object.values(cards).every(Boolean)).toBe(true);
-    expect(Object.values(moved.tools.kanban!.cards).every(Boolean)).toBe(true);
+    expect(Object.values(moved.tools.kanban[0]!.cards).every(Boolean)).toBe(true);
   });
 
   test('3つそろった日だけ、二重に書く手間がかかる', () => {

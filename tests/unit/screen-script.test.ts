@@ -1,23 +1,17 @@
 // 昼の再生が DayLog と合っていることの見張り（SPEC.md 7.2、7.4）
 
 import { describe, expect, test } from 'vitest';
-import { playDay, createGame } from '../../src/sim';
 import { BALANCE, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
 import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
 import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
 import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
 import { publicDay } from '../../src/screen/public-day';
-import { boardAt, poseAt, writeScript, type DayScript } from '../../src/screen/script';
+import { boardsAt, poseAt, writeScript, type DayScript } from '../../src/screen/script';
 import { PLAYERS, playThrough } from '../acceptance/players';
+import { CROWDED, playActions } from './helpers';
 
 const SPOTS = Object.keys(SPOT) as SpotId[];
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-
-function playActions(seed: number, actions: Record<number, MorningAction>): GameState {
-  let state = createGame(seed);
-  while (state.day <= BALANCE.days) state = playDay(state, actions[state.day] ?? { type: 'none' });
-  return state;
-}
 
 const STANDUP: MorningAction = { type: 'place', tool: 'standup' };
 const board = (spot: SpotId): MorningAction => ({ type: 'place', tool: 'kanban', spot });
@@ -32,6 +26,10 @@ const GAMES: [string, GameState[]][] = [
   ['毎日動かす', seeds.map((s) => playThrough(PLAYERS.mover, s))],
   ['席の横', seeds.map((s) => playActions(s, { 1: board('line'), 2: andon('itdesk') }))],
   ['上の列', seeds.map((s) => playActions(s, { 1: board('lab'), 2: andon('meeting'), 3: STANDUP }))],
+  ...Object.entries(CROWDED).map(([name, actions]): [string, GameState[]] => [
+    name,
+    seeds.map((s) => playActions(s, actions)),
+  ]),
 ];
 
 interface Played {
@@ -108,14 +106,21 @@ describe.each(GAMES)('%s', (_, states) => {
   });
 
   test('助け合いの2人は、行ってから解けるまで、相手の席に並んでいる', () => {
-    for (const { log, script } of days) {
+    /** その日に始まった、i 番目の助け合いが解ける時刻 */
+    const solvedAt = (script: DayScript, i: number) =>
+      script.helps.filter((h) => h.leaveAt !== null)[i]!.solvedAt;
+    for (const { log, script, state } of days) {
+      const view = publicDay(state, log.day);
       const starts = log.ticks.flatMap(({ events }, tick) =>
         events.flatMap((e) => (e.type === 'help_started' ? [{ ...e, tick }] : [])),
       );
       expect(script.slow).toHaveLength(starts.length);
       starts.forEach(({ helper, owner }, i) => {
-        for (const time of [script.slow[i]!.to, script.slow[i]!.to + 0.7]) {
+        for (const time of [script.slow[i]!.to, script.slow[i]!.to + 0.7, solvedAt(script, i)]) {
           if (time > DAY_END) continue;
+          // 助け合いの最中でも、会には3人とも出る。解けるのは、席に戻ってから
+          const inMeeting = view.hours[Math.floor(time)]?.meeting && time % 1 < 0.8;
+          if (inMeeting) continue;
           const beside = standingPoint(besideSeatOf(owner, helper));
           expect(distance(poseAt(script, helper, time).point, beside)).toBeLessThan(0.01);
           expect(distance(poseAt(script, owner, time).point, SEAT[owner])).toBeLessThan(0.01);
@@ -127,18 +132,17 @@ describe.each(GAMES)('%s', (_, states) => {
   test('その日の終わりに見えているボードは、書かれた札と同じ', () => {
     for (const state of states) {
       const view = publicDay(state, BALANCE.days);
-      const shown = boardAt(view, writeScript(view), DAY_END);
-      const cards = state.tools.kanban?.cards ?? null;
-      if (!cards) {
-        expect(shown).toBeNull();
-        continue;
-      }
-      for (const m of MEMBERS) {
-        const { status, cardsDone, updatedAt } = cards[m] ?? {};
-        if (!cards[m]) expect(shown![m]).toBeNull();
-        else expect(shown![m]).toMatchObject({ status, cardsDone, updatedAt });
-        expect(Boolean(shown![m]?.issue)).toBe(Boolean(cards[m]?.blockId));
-      }
+      const boards = boardsAt(view, writeScript(view), DAY_END);
+      expect(boards.map((b) => b.spot)).toEqual(state.tools.kanban.map((b) => b.spot));
+      state.tools.kanban.forEach(({ cards }, i) => {
+        const shown = boards[i]!.cards;
+        for (const m of MEMBERS) {
+          const { status, cardsDone, updatedAt } = cards[m] ?? {};
+          if (!cards[m]) expect(shown[m]).toBeNull();
+          else expect(shown[m]).toMatchObject({ status, cardsDone, updatedAt });
+          expect(Boolean(shown[m]?.issue)).toBe(Boolean(cards[m]?.blockId));
+        }
+      });
     }
   });
 });

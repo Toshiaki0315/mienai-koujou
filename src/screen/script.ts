@@ -13,13 +13,20 @@ import {
   SEAT,
   seatOf,
   standingPoint,
-  standupPlace,
+  meetingPlace,
   strollPlace,
   type Place,
   type Point,
 } from './layout';
-import type { HelpPair, PublicBoard, PublicCard, PublicDay, PublicHour } from './public-day';
-import { actionLabel, san, type Issue } from './words';
+import {
+  boardsWith,
+  type HelpPair,
+  type PlacedBoard,
+  type PublicCard,
+  type PublicDay,
+  type PublicHour,
+} from './public-day';
+import { actionLabel, san, TOOL_NAME, type Issue } from './words';
 
 export interface Leg {
   from: number;
@@ -36,7 +43,11 @@ interface Span {
 export type Cue = Span &
   (
     | { type: 'speech'; member: MemberId; issue: Issue | null }
-    | { type: 'ring'; member: MemberId }
+    | { type: 'ring'; member: MemberId; spot: SpotId }
+    /** チャットに書き込んだ */
+    | { type: 'post'; member: MemberId; issue: Issue }
+    /** ボードごとに札が違うのを見て、首をかしげた */
+    | { type: 'puzzled'; member: MemberId }
     /** 助けに行く人の頭の上の「！」 */
     | { type: 'alert'; member: MemberId }
     /** 解けたしるし。2人に出す */
@@ -46,6 +57,7 @@ export type Cue = Span &
 export interface CardChange {
   at: number;
   member: MemberId;
+  spot: SpotId;
   card: PublicCard;
 }
 
@@ -89,17 +101,18 @@ export interface Highlight extends Span {
   strength: number;
 }
 
-/** 1時間の中での時刻。朝会のある時間、歩く時間、席にいる時間で分ける */
-const STANDUP = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
+/** 1時間の中での時刻。会のある時間、歩く時間、席にいる時間で分ける */
+const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
 const WALK = { backFirst: 0.22, fidget: 0.18, done: 0.92, doneIfHelp: 0.7 };
 const DESK = { back: 0.5, backToRing: 0.25, ring: 0.27 };
 /** 相手の席に着く時刻 */
-const HELP_ARRIVE = { standup: 0.98, walk: 0.98, desk: 0.62 };
+const HELP_ARRIVE = { meeting: 0.98, walk: 0.98, desk: 0.62 };
 /** 歩き出してから着くまで。ここをゆっくり再生する */
 const HELP_TRAVEL = 0.18;
 /** 「！」が出てから歩き出すまでの間。気づいたことが伝わるように、一拍おく */
 const HELP_NOTICE = 0.1;
-const SOLVED_AT = 0.72;
+/** 解けた合図が出る時刻。会のある時間は、2人が席に戻ってからにする */
+const SOLVED_AT = { usual: 0.72, meeting: 0.82 };
 const SOLVED_HOURS = 0.4;
 /** 寄り始めてから寄り切るまでと、もとに戻るまで */
 const FOCUS_IN = 0.1;
@@ -113,6 +126,10 @@ const PAUSE = 0.07;
 /** 急がなくてよいときの速さ（マス毎時間） */
 const EASY_PACE = 24;
 const FIDGET_HOURS = 0.24;
+/** 会のない時間に、チャットへ書き込む時刻と、書き込みを見せる長さ */
+const POST = { at: 0.06, hours: 0.42 };
+/** 首をかしげている長さ */
+const PUZZLED_HOURS = 0.3;
 
 const WALK_TICKS: ReadonlySet<number> = new Set(BALANCE.walkTicks);
 
@@ -135,7 +152,7 @@ function fidgetPath(member: MemberId): Point[] {
 
 /** checkedAt は、近くで確かめた時刻。記録を起きた順に並べるために使う */
 export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
-  const { kanban, andon } = view.tools;
+  const { kanban } = view.tools;
   const legs: DayScript['legs'] = { sato: [], tanaka: [], suzuki: [] };
   const cues: Cue[] = [];
   const cardChanges: CardChange[] = [];
@@ -143,6 +160,11 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
   const slow: Span[] = [];
   const highlights: Highlight[] = [];
   const helps: HelpScene[] = [];
+  /** その時間に解けるときの時刻。翌日の9時台なら、朝会があるかどうかで決める */
+  const solvedTime = (tick: number) => {
+    const hasMeeting = tick < BALANCE.ticksPerDay ? view.hours[tick]?.meeting : view.tools.standup;
+    return tick + SOLVED_AT[hasMeeting ? 'meeting' : 'usual'];
+  };
   if (view.helpAtStart) {
     const solvedTick = view.hours.findIndex((h) => find(h, 'solved_together').length > 0);
     helps.push({
@@ -151,13 +173,11 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
       to: Infinity,
       leaveAt: null,
       arriveAt: solvedTick - (BALANCE.helpHours - 1) + HELP_ARRIVE.walk,
-      solvedAt: solvedTick + SOLVED_AT,
+      solvedAt: solvedTime(solvedTick),
     });
   }
 
-  const board: PublicBoard = view.boardAtStart
-    ? { ...view.boardAtStart }
-    : { sato: null, tanaka: null, suzuki: null };
+  let boards = view.boardsAtStart;
   let help: HelpPair | null = view.helpAtStart;
   /** 用事がないときにいる場所。助け合いの最中は相手の席の横 */
   const baseOf = (m: MemberId): Place =>
@@ -189,7 +209,7 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
     records.push({ at: time, tick, text, selfRun });
   }
 
-  /** passed の場所を回る。ボードがあれば最後に寄り、書いた札をそのまま見られるようにする */
+  /** passed の場所を回る。ボードには最後に寄り、書いた札をそのまま見られるようにする */
   function walk(member: MemberId, passed: readonly SpotId[], from: number, until: number) {
     const arrivals = new Map<SpotId, number>();
     if (passed.length === 0) {
@@ -200,18 +220,23 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
       return arrivals;
     }
 
-    const others = passed.filter((s) => s !== kanban);
     const laneX = (s: SpotId) => frontOf(s, member)[0]!.x;
-    const toRight = [...others].sort((a, b) => laneX(a) - laneX(b));
-    const last: { spot: SpotId | null; place: Place }[] =
-      kanban && passed.includes(kanban)
-        ? [{ spot: kanban, place: frontOf(kanban, member) }]
-        : kanban === OWN_SPOT[member]
-          ? [{ spot: null, place: seatOf(member) }]
-          : [];
-    const [shortest] = [toRight, [...toRight].reverse()]
-      .map((order) => [...order.map((spot) => ({ spot, place: frontOf(spot, member) })), ...last])
-      .map((candidate) => {
+    /** 左から順と、右から順 */
+    const bothWays = (spots: readonly SpotId[]) => {
+      const toRight = [...spots].sort((a, b) => laneX(a) - laneX(b));
+      return [toRight, toRight.toReversed()];
+    };
+    const boardStops = bothWays(passed.filter((s) => kanban.includes(s)));
+    const ownBoard = kanban.includes(OWN_SPOT[member])
+      ? [{ spot: null, place: seatOf(member) }]
+      : [];
+    const [shortest] = bothWays(passed.filter((s) => !kanban.includes(s)))
+      .flatMap((others) => boardStops.map((stops) => [...others, ...stops]))
+      .map((order) => {
+        const candidate: { spot: SpotId | null; place: Place }[] = [
+          ...order.map((spot) => ({ spot, place: frontOf(spot, member) })),
+          ...ownBoard,
+        ];
         const places = [at[member], ...candidate.map((s) => s.place)];
         const lengths = places.slice(1).map((p, i) => lengthOf(route(places[i]!, p)));
         return { candidate, lengths, total: lengths.reduce((a, b) => a + b, 0) };
@@ -242,27 +267,28 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
     const { people } = hour;
     const [departure] = find(hour, 'went_to_help');
     const rings = find(hour, 'rang');
-    const hasStandup = view.tools.standup && tick === 0;
-    const isWalk = !hasStandup && WALK_TICKS.has(tick);
+    const { meeting } = hour;
+    const isWalk = !meeting && WALK_TICKS.has(tick);
     const leaves = (m: MemberId) => departure?.helper === m || departure?.owner === m;
-    const ringAt = new Map<MemberId, number>();
+    const arrivalsOf = new Map<MemberId, ReadonlyMap<SpotId, number>>();
 
-    if (hasStandup) {
-      for (const m of MEMBERS) go(m, standupPlace(kanban, m), tick, tick + STANDUP.gathered);
+    if (meeting) {
+      const name = TOOL_NAME[meeting];
+      for (const m of MEMBERS) go(m, meetingPlace(kanban[0] ?? null, m), tick, tick + MEETING.gathered);
       const spoke = find(hour, 'spoke');
       for (const { member, issue } of spoke) {
-        const span = { from: tick + STANDUP.gathered, to: tick + STANDUP.speakTo };
+        const span = { from: tick + MEETING.gathered, to: tick + MEETING.speakTo };
         cues.push({ type: 'speech', ...span, member, issue });
-        if (issue) record(tick, span.from, `朝会で、${san(member)}「${issue.text}」`);
+        if (issue) record(tick, span.from, `${name}で、${san(member)}「${issue.text}」`);
       }
       if (spoke.every((e) => !e.issue))
-        record(tick, tick + STANDUP.gathered, '朝会は、3人とも「順調です」');
+        record(tick, tick + MEETING.gathered, `${name}は、3人とも「順調です」`);
       for (const m of MEMBERS) {
         const rang = rings.some((r) => r.member === m);
         if (leaves(m) && !rang) continue;
-        go(m, baseOf(m), tick + STANDUP.speakTo, tick + STANDUP.back);
+        go(m, baseOf(m), tick + MEETING.speakTo, tick + MEETING.back);
         if (people[m].stoodUp && !isHelping(m) && !leaves(m))
-          fidget(m, tick + STANDUP.back, tick + STANDUP.fidgetTo);
+          fidget(m, tick + MEETING.back, tick + MEETING.fidgetTo);
       }
     } else if (isWalk) {
       const done = tick + (departure ? WALK.doneIfHelp : WALK.done);
@@ -278,8 +304,7 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
           fidget(m, from, from + WALK.fidget);
           from += WALK.fidget;
         }
-        const arrivals = walk(m, people[m].passed, from, done);
-        ringAt.set(m, (andon && arrivals.get(andon)) ?? tick);
+        arrivalsOf.set(m, walk(m, people[m].passed, from, done));
       }
     } else {
       for (const m of MEMBERS) {
@@ -292,30 +317,51 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
       }
     }
 
-    for (const { during, member, card } of find(hour, 'wrote')) {
+    for (const { during, member, spot, card } of find(hour, 'wrote')) {
       const time = {
-        standup: STANDUP.gathered,
+        meeting: MEETING.gathered,
         walk: departure ? WALK.doneIfHelp : WALK.done,
-        hourEnd: SOLVED_AT,
+        hourEnd: solvedTime(tick) - tick,
       }[during];
-      cardChanges.push({ at: tick + time, member, card });
-      // 朝会で話した分と、赤い札の書き直しは、記録に重ねて残さない
-      if (during === 'walk' && card.status === 'stuck' && board[member]?.status !== 'stuck')
+      cardChanges.push({ at: tick + time, member, spot, card });
+      const wasStuck = boards.some((b) => b.cards[member]?.status === 'stuck');
+      // 会で話した分と、赤い札の書き直しは、記録に重ねて残さない
+      if (during === 'walk' && card.status === 'stuck' && !wasStuck)
         record(tick, tick + time, `${san(member)}が、札に「${card.issue!.text}」と書いた`);
-      board[member] = card;
+      boards = boardsWith(boards, { spot, member, card });
     }
 
-    for (const { member, issue } of rings) {
-      const time = ringAt.get(member) ?? tick + (hasStandup ? STANDUP.ring : DESK.ring);
-      cues.push({ type: 'ring', from: time, to: time + 0.35, member });
+    for (const { member, about, spot } of find(hour, 'puzzled')) {
+      // 自分の席の横のボードなら、席に戻ってから見比べる
+      const time = arrivalsOf.get(member)?.get(spot) ?? tick + WALK.doneIfHelp;
+      const to = Math.min(time + PUZZLED_HOURS, BALANCE.ticksPerDay);
+      cues.push({ type: 'puzzled', from: time, to, member });
+      record(tick, time, `${san(member)}が、${san(about)}の札の食い違いに首をかしげた`);
+    }
+
+    for (const { member, spot, issue } of rings) {
+      // 通りがかりに鳴らすか、席の横で鳴らす
+      const time = isWalk
+        ? (arrivalsOf.get(member)?.get(spot) ?? tick)
+        : tick + (meeting ? MEETING.ring : DESK.ring);
+      cues.push({ type: 'ring', from: time, to: time + 0.35, member, spot });
       record(tick, time, `${san(member)}が、あんどんを鳴らした「${issue.text}」`);
+    }
+
+    for (const { member, issue } of find(hour, 'posted')) {
+      const time = tick + (meeting ? MEETING.back : POST.at);
+      cues.push({ type: 'post', from: time, to: time + POST.hours, member, issue });
+      record(tick, time, `${san(member)}が、チャットに「${issue.text}」と書いた`);
     }
 
     if (departure) {
       const { helper, owner } = departure;
-      const until = tick + HELP_ARRIVE[hasStandup ? 'standup' : isWalk ? 'walk' : 'desk'];
-      // あんどんが鳴ったなら、気づくのはそのあと
-      const heard = Math.max(0, ...cues.filter((c) => c.type === 'ring').map((c) => c.from + 0.02));
+      const until = tick + HELP_ARRIVE[meeting ? 'meeting' : isWalk ? 'walk' : 'desk'];
+      // あんどんが鳴ったか、チャットに書かれたなら、気づくのはそのあと
+      const heard = Math.max(
+        0,
+        ...cues.filter((c) => c.type === 'ring' || c.type === 'post').map((c) => c.from + 0.02),
+      );
       const from = Math.max(until - HELP_TRAVEL - HELP_NOTICE, heard);
       const leaveAt = Math.max(until - HELP_TRAVEL, from + HELP_NOTICE / 2);
       help = { helper, owner };
@@ -324,13 +370,13 @@ export function writeScript(view: PublicDay, checkedAt?: number): DayScript {
       cues.push({ type: 'alert', from, to: until, member: helper });
       slow.push({ from: leaveAt, to: until });
       highlights.push({ from, to: until, pair: help, strength: 1 });
-      const solvedAt = tick + BALANCE.helpHours - 1 + SOLVED_AT;
+      const solvedAt = solvedTime(tick + BALANCE.helpHours - 1);
       helps.push({ helper, owner, from, to: Infinity, leaveAt, arriveAt: until, solvedAt });
       record(tick, from, `${san(helper)}が、${san(owner)}のところへ行った`, !view.operated);
     }
 
     for (const { helper, owner } of find(hour, 'solved_together')) {
-      const from = tick + SOLVED_AT;
+      const from = solvedTime(tick);
       cues.push({ type: 'solved', from, to: from + SOLVED_HOURS, members: [helper, owner] });
       highlights.push({
         from: from - FOCUS_IN,
@@ -398,12 +444,14 @@ export function poseAt(script: DayScript, member: MemberId, time: number): Pose 
 }
 
 /** その時刻のボード。書かれたままの内容 */
-export function boardAt(view: PublicDay, script: DayScript, time: number): PublicBoard | null {
-  if (!view.boardAtStart) return null;
-  const board = { ...view.boardAtStart };
-  for (const change of script.cardChanges)
-    if (change.at <= time) board[change.member] = change.card;
-  return board;
+export function boardsAt(
+  view: PublicDay,
+  script: DayScript,
+  time: number,
+): readonly PlacedBoard[] {
+  return script.cardChanges
+    .filter((change) => change.at <= time)
+    .reduce(boardsWith, view.boardsAtStart);
 }
 
 /** 目を向けてほしい2人と、その強さ（0 から 1）。なければ null */
@@ -441,6 +489,12 @@ export function knotAt(script: DayScript, time: number): { point: Point; progres
   const help = script.helps.find((h) => h.arriveAt <= time && time < h.solvedAt + KNOT_GONE);
   if (!help) return null;
   const [a, b] = [besideSeatOf(help.owner, help.helper), seatOf(help.owner)].map(standingPoint);
+  // 会に出ているあいだは、2人とも席にいないので出さない
+  const isAt = (member: MemberId, { x, y }: Point) => {
+    const { point } = poseAt(script, member, time);
+    return Math.hypot(point.x - x, point.y - y) < 0.05;
+  };
+  if (!isAt(help.helper, a!) || !isAt(help.owner, b!)) return null;
   return {
     point: { x: (a!.x + b!.x) / 2, y: a!.y },
     progress: clamp01((time - help.arriveAt) / (help.solvedAt - help.arriveAt)),

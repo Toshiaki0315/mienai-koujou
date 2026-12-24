@@ -3,7 +3,7 @@
 // 実態（止まっているか、信頼、見えていない時間、block_started、card_done、自力で解けたこと）は、
 // ここより先へ渡さない。
 
-import { MEMBERS } from '../sim/balance';
+import { BALANCE, MEMBERS } from '../sim/balance';
 import type {
   BoardCard,
   DayLog,
@@ -26,37 +26,69 @@ export interface PublicCard {
 
 export type PublicBoard = Record<MemberId, PublicCard | null>;
 
+/** 置いてあるボード1枚と、その札 */
+export interface PlacedBoard {
+  spot: SpotId;
+  cards: PublicBoard;
+}
+
+/** 3人で集まる場 */
+export type MeetingId = 'standup' | 'evening';
+
 export interface HelpPair {
   helper: MemberId;
   owner: MemberId;
 }
 
 export type PublicEvent =
-  /** 朝会での発言。issue が null なら「順調です」 */
+  /** 朝会か夕会での発言。issue が null なら「順調です」 */
   | { type: 'spoke'; member: MemberId; issue: Issue | null }
   /** 札が変わった。during は、いつ書かれたか */
-  | { type: 'wrote'; during: 'standup' | 'walk' | 'hourEnd'; member: MemberId; card: PublicCard }
-  | { type: 'rang'; member: MemberId; issue: Issue }
+  | {
+      type: 'wrote';
+      during: 'meeting' | 'walk' | 'hourEnd';
+      member: MemberId;
+      spot: SpotId;
+      card: PublicCard;
+    }
+  | { type: 'rang'; member: MemberId; spot: SpotId; issue: Issue }
+  | { type: 'posted'; member: MemberId; issue: Issue }
+  /** about さんの札がボードごとに違うのを見て、首をかしげた */
+  | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
   | ({ type: 'went_to_help' } & HelpPair)
   | ({ type: 'solved_together' } & HelpPair);
 
 export interface PublicHour {
   people: Record<MemberId, { passed: SpotId[]; stoodUp: boolean }>;
+  /** この時間に開く会。なければ null */
+  meeting: MeetingId | null;
   events: PublicEvent[];
 }
 
-/** どこに何が置いてあるか */
+/** どこに何が置いてあるか。かんばんとあんどんは、置いた順 */
 export interface PublicTools {
-  kanban: SpotId | null;
+  kanban: readonly SpotId[];
+  andon: readonly SpotId[];
   standup: boolean;
-  andon: SpotId | null;
+  evening: boolean;
+  chat: boolean;
+  progress: boolean;
 }
+
+export const NO_TOOLS: PublicTools = {
+  kanban: [],
+  andon: [],
+  standup: false,
+  evening: false,
+  chat: false,
+  progress: false,
+};
 
 /** 朝、操作を選ぶときに見えているもの */
 export interface PublicMorning {
   day: number;
   tools: PublicTools;
-  board: PublicBoard | null;
+  boards: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
   help: HelpPair | null;
 }
@@ -69,8 +101,8 @@ export interface PublicDay {
   /** 朝に何かをした日か、近くで確かめた日 */
   operated: boolean;
   tools: PublicTools;
-  /** 朝の操作のあとのボード。なければ null */
-  boardAtStart: PublicBoard | null;
+  /** 朝の操作のあとのボード。置いた順 */
+  boardsAtStart: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
   helpAtStart: HelpPair | null;
   hours: PublicHour[];
@@ -78,29 +110,72 @@ export interface PublicDay {
 
 const emptyBoard = (): PublicBoard => ({ sato: null, tanaka: null, suzuki: null });
 
+/** 動かすか外すのは、置いた順の何番目か。1つだけなら from はないことがある */
+const whichOne = (spots: readonly SpotId[], from: SpotId | undefined) =>
+  from === undefined ? 0 : spots.indexOf(from);
+
 export function toolsAfter(tools: PublicTools, action: MorningAction): PublicTools {
   if (action.type === 'none') return tools;
-  if (action.tool === 'standup') return { ...tools, standup: action.type === 'place' };
-  return { ...tools, [action.tool]: action.type === 'remove' ? null : action.spot };
+  const { tool } = action;
+  if (tool !== 'kanban' && tool !== 'andon') return { ...tools, [tool]: action.type === 'place' };
+  const spots = tools[tool];
+  switch (action.type) {
+    case 'place':
+    case 'add':
+      return { ...tools, [tool]: 'spot' in action ? [...spots, action.spot] : spots };
+    case 'move':
+      return { ...tools, [tool]: spots.with(whichOne(spots, action.from), action.spot) };
+    case 'remove':
+      return { ...tools, [tool]: spots.toSpliced(whichOne(spots, action.from), 1) };
+  }
 }
 
-export function boardAfter(board: PublicBoard | null, action: MorningAction): PublicBoard | null {
-  if (action.type === 'none' || action.tool !== 'kanban' || action.type === 'move') return board;
-  return action.type === 'place' ? emptyBoard() : null;
+export function boardsAfter(
+  boards: readonly PlacedBoard[],
+  action: MorningAction,
+): readonly PlacedBoard[] {
+  if (action.type === 'none' || action.tool !== 'kanban') return boards;
+  const index = whichOne(
+    boards.map((b) => b.spot),
+    'from' in action ? action.from : undefined,
+  );
+  switch (action.type) {
+    case 'place':
+    case 'add':
+      return [...boards, { spot: action.spot, cards: emptyBoard() }];
+    case 'move':
+      return boards.with(index, { ...boards[index]!, spot: action.spot });
+    case 'remove':
+      return boards.toSpliced(index, 1);
+  }
+}
+
+/** 札を1枚書き換えたあとのボード */
+export const boardsWith = (
+  boards: readonly PlacedBoard[],
+  { spot, member, card }: { spot: SpotId; member: MemberId; card: PublicCard },
+): readonly PlacedBoard[] =>
+  boards.map((b) => (b.spot === spot ? { ...b, cards: { ...b.cards, [member]: card } } : b));
+
+/** その時間に開く会 */
+function meetingAt(tools: PublicTools, tick: number): MeetingId | null {
+  if (tools.standup && tick === 0) return 'standup';
+  return tools.evening && tick === BALANCE.evening.tick ? 'evening' : null;
 }
 
 function publicEvents(
   events: readonly SimEvent[],
   now: Moment,
-  hasStandup: boolean,
+  meeting: MeetingId | null,
   blocks: GameState['blocks'],
   issues: ReadonlyMap<string, Issue>,
 ): PublicEvent[] {
   const result: PublicEvent[] = [];
-  if (hasStandup) {
+  if (meeting) {
+    const type = meeting === 'standup' ? 'said_at_standup' : 'said_at_evening';
     for (const member of MEMBERS) {
-      const said = events.find((e) => e.type === 'said_at_standup' && e.owner === member);
-      const issue = said?.type === 'said_at_standup' ? issues.get(said.blockId)! : null;
+      const said = events.find((e) => e.type === type && e.owner === member);
+      const issue = said && 'blockId' in said ? issues.get(said.blockId!)! : null;
       result.push({ type: 'spoke', member, issue });
     }
   }
@@ -114,10 +189,14 @@ function publicEvents(
   });
   for (const e of events) {
     if (e.type === 'card_updated') {
-      const during = hourEnded ? 'hourEnd' : hasStandup ? 'standup' : 'walk';
-      result.push({ type: 'wrote', during, member: e.member, card: publicCard(e) });
+      const during = hourEnded ? 'hourEnd' : meeting ? 'meeting' : 'walk';
+      result.push({ type: 'wrote', during, member: e.member, spot: e.spot, card: publicCard(e) });
     } else if (e.type === 'andon_rung') {
-      result.push({ type: 'rang', member: e.owner, issue: issues.get(e.blockId)! });
+      result.push({ type: 'rang', member: e.owner, spot: e.spot, issue: issues.get(e.blockId)! });
+    } else if (e.type === 'chat_posted') {
+      result.push({ type: 'posted', member: e.owner, issue: issues.get(e.blockId)! });
+    } else if (e.type === 'puzzled') {
+      result.push({ type: 'puzzled', member: e.member, about: e.about, spot: e.spot });
     } else if (e.type === 'help_started') {
       result.push({ type: 'went_to_help', helper: e.helper, owner: e.owner });
     } else if (e.type === 'solved') {
@@ -133,8 +212,8 @@ function publicEvents(
 /** 記録を1日目から順にたどり、日ごとに見せてよい形にする */
 function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMorning> {
   const issues = assignIssues(blocks);
-  let tools: PublicTools = { kanban: null, standup: false, andon: null };
-  let board: PublicBoard | null = null;
+  let tools = NO_TOOLS;
+  let boards: readonly PlacedBoard[] = [];
   let help: HelpPair | null = null;
 
   const hoursOf = (log: DayLog) =>
@@ -145,10 +224,11 @@ function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMor
           tanaka: { passed: members.tanaka.passed, stoodUp: members.tanaka.stoodUp },
           suzuki: { passed: members.suzuki.passed, stoodUp: members.suzuki.stoodUp },
         },
+        meeting: meetingAt(tools, tick),
         events: publicEvents(
           events,
           { day: log.day, tick },
-          tools.standup && tick === 0,
+          meetingAt(tools, tick),
           blocks,
           issues,
         ),
@@ -157,7 +237,7 @@ function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMor
 
   for (const log of history) {
     tools = toolsAfter(tools, log.action);
-    board = boardAfter(board, log.action);
+    boards = boardsAfter(boards, log.action);
     const hours = hoursOf(log);
     yield {
       day: log.day,
@@ -165,17 +245,17 @@ function* replay({ history, blocks }: GameState): Generator<PublicDay, PublicMor
       check: log.check,
       operated: log.action.type !== 'none' || log.check !== null,
       tools,
-      boardAtStart: board,
+      boardsAtStart: boards,
       helpAtStart: help,
       hours,
     };
     for (const e of hours.flatMap((h) => h.events)) {
-      if (e.type === 'wrote' && board) board = { ...board, [e.member]: e.card };
+      if (e.type === 'wrote') boards = boardsWith(boards, e);
       if (e.type === 'went_to_help') help = { helper: e.helper, owner: e.owner };
       if (e.type === 'solved_together') help = null;
     }
   }
-  return { day: history.length + 1, tools, board, help };
+  return { day: history.length + 1, tools, boards, help };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

@@ -3,8 +3,12 @@
 
 export type MemberId = 'sato' | 'tanaka' | 'suzuki';
 
-/** 置ける「場」。standup は朝会のこと */
-export type ToolId = 'kanban' | 'standup' | 'andon';
+/** 場所に置く場。何か所にも置ける */
+export type SpotTool = 'kanban' | 'andon';
+/** 場所のない場。朝会、夕会、チャット、進み具合表。始めるか、やめるかだけ */
+export type HabitTool = 'standup' | 'evening' | 'chat' | 'progress';
+/** 置ける「場」 */
+export type ToolId = SpotTool | HabitTool;
 
 /** 場を置ける場所。entrance / corridor / tea は共用、line / itdesk / lab は各自の席の横 */
 export type SpotId = 'entrance' | 'corridor' | 'tea' | 'line' | 'itdesk' | 'lab' | 'meeting';
@@ -12,10 +16,13 @@ export type SpotId = 'entrance' | 'corridor' | 'tea' | 'line' | 'itdesk' | 'lab'
 /** 朝の操作。1日に1つだけ */
 export type MorningAction =
   | { type: 'none' }
-  | { type: 'place'; tool: 'kanban' | 'andon'; spot: SpotId }
-  | { type: 'place'; tool: 'standup' }
-  | { type: 'move'; tool: 'kanban' | 'andon'; spot: SpotId }
-  | { type: 'remove'; tool: ToolId };
+  | { type: 'place'; tool: SpotTool; spot: SpotId }
+  | { type: 'place'; tool: HabitTool }
+  /** 2つめからは place ではなく add。同じ種類の場がすでにあるときだけできる */
+  | { type: 'add'; tool: SpotTool; spot: SpotId }
+  /** from は今ある場所。2つ以上あるときは、どれのことかを必ず示す */
+  | { type: 'move'; tool: SpotTool; spot: SpotId; from?: SpotId }
+  | { type: 'remove'; tool: ToolId; from?: SpotId };
 
 /** day は 1 から 10、tick は 0（9時台）から 7（17時台） */
 export interface Moment {
@@ -29,15 +36,25 @@ export type Activity = 'work' | 'stuck' | 'help' | 'done';
 /** 詰まりが「解ける人」に伝わっていない理由。判定は SPEC.md 5章 */
 export type HiddenCause = 'no_place' | 'unnoticed' | 'no_chance' | 'stale' | 'unsaid';
 
+/**
+ * 場が多すぎて伝わらなかったこと。HiddenCause に重ねて記録する。
+ * ignored は、知らせが埋もれて気に留めてもらえなかった。confused は、ボードごとに札が食い違って迷った
+ */
+export type Overload = 'ignored' | 'confused';
+
 /** 信頼の3段階。画面では表情だけで伝える */
 export type TrustLevel = 'high' | 'mid' | 'low';
 
 /** 場に使った時間の内訳 */
 export type OverheadKind =
   | 'standup' // 朝会そのもの
-  | 'gather' // 朝会の場所まで集まる
+  | 'gather' // 朝会や夕会の場所まで集まる
   | 'kanban' // ボードの更新
-  | 'duplicate' // 場が3つあるときの二重記入
+  | 'duplicate' // 場が3つ以上あるときの二重記入
+  | 'evening' // 夕会そのもの
+  | 'chat' // チャットを追う、書き込みで手が止まる
+  | 'progress' // 進み具合表を付ける
+  | 'confusion' // ボードの食い違いを確かめる
   | 'andon' // あんどんで手が止まる
   | 'move' // 動かした場を探す
   | 'check'; // 近くで確かめられて手が止まる
@@ -62,7 +79,7 @@ export interface Block {
   stuckHours: number;
   /** 本人が気づいているか */
   noticed: boolean;
-  /** あんどんを鳴らしたか。鳴らすのは1件につき1回まで */
+  /** あんどんを鳴らして、解ける人が気づいたか。気づかれたら、同じ詰まりではもう鳴らさない */
   rung: boolean;
   /** 本人が気づいたうえで、最後に「順調」とした、またはあんどんを鳴らさなかった */
   unsaid: boolean;
@@ -70,6 +87,8 @@ export interface Block {
   overlooked: boolean;
   /** 気づいている本人が、ボードの前にいながら更新しなかった */
   notUpdated: boolean;
+  /** 解ける人が、知らせを気に留めなかったか、札の食い違いに迷った。最後に起きたほう */
+  overload: Overload | null;
 }
 
 /** ボードの札。書かれたままの内容なので、実態と違うことがある */
@@ -82,12 +101,24 @@ export interface BoardCard {
   updatedAt: Moment;
 }
 
+export interface Board {
+  spot: SpotId;
+  /** 鮮度。ボードの前にいるときに、更新したり見たりする確率 */
+  freshness: number;
+  /** まだ一度も書いていなければ null */
+  cards: Record<MemberId, BoardCard | null>;
+}
+
 /** 起きたこと。プレイヤーに見せてよいものは SPEC.md 7章の表に従う */
 export type SimEvent =
   | { type: 'block_started'; blockId: string; owner: MemberId }
   | { type: 'said_at_standup'; blockId: string; owner: MemberId }
-  | ({ type: 'card_updated'; member: MemberId } & Omit<BoardCard, 'updatedAt'>)
-  | { type: 'andon_rung'; blockId: string; owner: MemberId }
+  | { type: 'said_at_evening'; blockId: string; owner: MemberId }
+  | ({ type: 'card_updated'; member: MemberId; spot: SpotId } & Omit<BoardCard, 'updatedAt'>)
+  | { type: 'andon_rung'; blockId: string; owner: MemberId; spot: SpotId }
+  | { type: 'chat_posted'; blockId: string; owner: MemberId }
+  /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
+  | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
   | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
   | { type: 'solved'; blockId: string; owner: MemberId; by: 'help' | 'alone' }
   | { type: 'card_done'; member: MemberId; card: number };
@@ -97,6 +128,8 @@ export interface HiddenBlock {
   owner: MemberId;
   needs: MemberId;
   cause: HiddenCause;
+  /** 場が多すぎて伝わらなかったのなら、その中身 */
+  overload: Overload | null;
   /** 札には「止まり」と書いてあったか。同じ理由でも、答え合わせで出すことばが変わる */
   onBoard: boolean;
 }
@@ -135,15 +168,14 @@ export interface GameState {
   /** 次に始まる日。1 から 10。11 なら終了 */
   day: number;
   tools: {
-    kanban: {
-      spot: SpotId;
-      /** 鮮度。ボードの前にいるときに、更新したり見たりする確率 */
-      freshness: number;
-      /** まだ一度も書いていなければ null */
-      cards: Record<MemberId, BoardCard | null>;
-    } | null;
+    /** 置いた順。朝会と夕会は、1枚目の前で開く */
+    kanban: Board[];
+    andon: { spot: SpotId }[];
     standup: boolean;
-    andon: { spot: SpotId } | null;
+    evening: boolean;
+    /** attention は、書き込みに気づく確率。日がたつほど下がる */
+    chat: { attention: number } | null;
+    progress: boolean;
   };
   members: Record<MemberId, MemberState>;
   blocks: Block[];

@@ -87,8 +87,8 @@ export function footprintPoint(spot: SpotId, member: MemberId, nth: number): Poi
   return { x: x + slot * 0.42, y: y < 5 ? y + 0.66 + nth * 0.36 : y - 0.66 - nth * 0.36 };
 }
 
-/** 朝会で集まる場所。ボードがあればその前、なければ床のまんなか */
-export function standupPlace(boardSpot: SpotId | null, member: MemberId): Place {
+/** 朝会や夕会で集まる場所。ボードがあれば1枚目の前、なければ床のまんなか */
+export function meetingPlace(boardSpot: SpotId | null, member: MemberId): Place {
   if (boardSpot) return frontOf(boardSpot, member);
   const x = 7.5 + SLOT[member] * 1.1;
   return [

@@ -1,9 +1,9 @@
 // 答え合わせと結果に出すことば（SPEC.md 5章、7.6、7.7）。
 // 誰かを責めないように、主語はできるだけ、人ではなく場や情報にする。
 
-import type { Activity, GameResult, HiddenCause, Moment, OverheadKind } from '../sim/types';
+import type { Activity, GameResult, Moment, OverheadKind } from '../sim/types';
 import { BALANCE } from '../sim/balance';
-import type { Gap, Reason, Trouble, Week } from './review';
+import type { Cause, Gap, Reason, Trouble, Week } from './review';
 import { CLOCK_HOURS, san, weekdayOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
@@ -13,9 +13,11 @@ export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
   done: '完了',
 };
 
-export const CAUSE_LABEL: Readonly<Record<HiddenCause, string>> = {
+export const CAUSE_LABEL: Readonly<Record<Cause, string>> = {
   no_place: '伝える場がなかった',
   unnoticed: '本人もまだ気づいていなかった',
+  ignored: '知らせが埋もれていた',
+  confused: 'ボードごとに内容が違っていた',
   stale: 'ボードの更新や、見る習慣が止まっていた',
   no_chance: '伝わる機会がまだなかった',
   unsaid: '順調に見えていた',
@@ -23,10 +25,14 @@ export const CAUSE_LABEL: Readonly<Record<HiddenCause, string>> = {
 
 export const OVERHEAD_LABEL: Readonly<Record<OverheadKind, string>> = {
   standup: '朝会',
-  gather: '朝会の場所まで集まる',
+  evening: '夕会',
+  gather: '会の場所まで集まる',
   kanban: 'ボードの更新',
+  confusion: 'ボードの食い違いを確かめる',
   duplicate: '同じことを二重に書く',
   andon: 'あんどんで手が止まる',
+  chat: 'チャットを追う',
+  progress: '進み具合表を付ける',
   move: '動かした場を探す',
   check: '近くで確かめる',
 };
@@ -38,6 +44,10 @@ export function reasonSentence({ cause, onBoard }: Reason): string {
       return '伝える場がありませんでした';
     case 'unnoticed':
       return '本人も、まだ気づいていませんでした';
+    case 'ignored':
+      return '知らせは出ていましたが、埋もれていました';
+    case 'confused':
+      return 'ボードごとに書いてあることが違い、どちらが本当かわかりませんでした';
     case 'stale':
       return onBoard ? 'ボードを見る習慣が薄れていました' : 'ボードの更新が止まっていました';
     case 'no_chance':
@@ -78,9 +88,11 @@ export const RANK_SENTENCE: Readonly<Record<GameResult['rank'], string>> = {
 };
 
 /** 現場に持ち帰る問い（SPEC.md 7.7） */
-export const QUESTION: Readonly<Record<HiddenCause, string>> = {
+export const QUESTION: Readonly<Record<Cause, string>> = {
   no_place: 'あなたの現場で、困りごとを出せる場はどこですか',
   unnoticed: '「順調です」の前に、進み具合を確かめる機会はありますか',
+  ignored: '鳴っても、誰も顔を上げなくなった知らせはありませんか',
+  confused: '同じことが、場所によって違って書かれていませんか',
   no_chance: 'そのボードの前を、必要な人は毎日通っていますか',
   stale: '最後にいつ更新されたかわからないボードはありませんか',
   unsaid: '悪い知らせを出した人に、最初にどんな声をかけていますか',

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createGame, playDay } from '../../src/sim';
 import { hiddenCause } from '../../src/sim/hidden';
 import type { Block, GameState, Moment } from '../../src/sim/types';
-import { addOpenBlock, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS } from './helpers';
+import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS } from './helpers';
 
 const hoursBetween = (from: Moment, to: Moment) => (to.day - from.day) * 8 + (to.tick - from.tick);
 
@@ -75,13 +75,20 @@ describe('見えていない理由の判定順', () => {
   type Tools = GameState['tools'];
   const allTrue = { noticed: true, overlooked: true, unsaid: true, notUpdated: true };
   const make = (over: Partial<Block>) => addOpenBlock(calmGame(), 'sato', 'tanaka', over);
-  const nothing: Tools = { kanban: null, standup: false, andon: null };
+  const nothing: Tools = {
+    kanban: [],
+    andon: [],
+    standup: false,
+    evening: false,
+    chat: null,
+    progress: false,
+  };
   const board = (blockId: string | null): Tools => ({
     ...nothing,
-    kanban: {
-      spot: 'tea',
-      freshness: 0.9,
-      cards: {
+    kanban: [
+      {
+        ...blankBoard('tea'),
+        cards: {
         sato: {
           status: blockId ? 'stuck' : 'ok',
           cardsDone: 0,
@@ -90,8 +97,9 @@ describe('見えていない理由の判定順', () => {
         },
         tanaka: null,
         suzuki: null,
+        },
       },
-    },
+    ],
   });
   const red = board('sato-test');
   const ok = board(null);
@@ -112,12 +120,12 @@ describe('見えていない理由の判定順', () => {
   test('朝会かあんどんだけでも、場はある', () => {
     const block = make({ noticed: true });
     expect(hiddenCause({ ...nothing, standup: true }, block)).toBe('no_chance');
-    expect(hiddenCause({ ...nothing, andon: { spot: 'tea' } }, block)).toBe('no_chance');
+    expect(hiddenCause({ ...nothing, andon: [{ spot: 'tea' }] }, block)).toBe('no_chance');
   });
 
   test('かんばんを動かすか外すと、前にいながら見なかった記録は消える', () => {
     const state = calmGame();
-    state.tools = { ...structuredClone(red), andon: { spot: 'meeting' } };
+    state.tools = { ...structuredClone(red), andon: [{ spot: 'meeting' }] };
     state.members.tanaka.habits = [];
     addOpenBlock(state, 'sato', 'tanaka', { noticed: true, overlooked: true, notUpdated: true });
     const first = (s: GameState) => lastDay(s).ticks[0]!.hidden[0]!.cause;

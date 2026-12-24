@@ -2,25 +2,31 @@
 // 受け取るのは、見せてよい形にしたものだけ。結果を計算したり変えたりはしない。
 
 import { BALANCE } from '../sim/balance';
-import type { CheckReport, MemberId, MorningAction, SpotId, ToolId } from '../sim/types';
+import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
 import { button, el, setText } from './dom';
-import { fadesOf, footprintsOf } from './evening';
+import { footprintsOf, withFades, type BoardView } from './evening';
 import { cameraAt } from './camera';
 import { besideSeatOf, SEAT, standingPoint } from './layout';
-import { actionWithoutSpot, spotsFor, type Verb } from './morning';
+import {
+  actionAt,
+  actionWithoutSpot,
+  isSamePick,
+  needsSpot,
+  spotsFor,
+  type Pick,
+} from './morning';
 import { advance, DAY_END, type Speed } from './playback';
 import {
-  boardAfter,
+  boardsAfter,
   toolsAfter,
-  type PublicBoard,
   type PublicDay,
   type PublicMorning,
   type PublicTools,
 } from './public-day';
 import {
-  boardAt,
+  boardsAt,
   cuesAt,
   focusAt,
   helpAround,
@@ -32,10 +38,10 @@ import {
   type DayScript,
   type Pose,
 } from './script';
-import { cardList, recordItem, section, toolChooser, toolList } from './side';
+import { boardSections, recordItem, section, toolChooser, toolList } from './side';
 import { playNoticeSound, playSolvedSound } from './sound';
 import { Stage } from './stage';
-import { actionLabel, hourLabel, san, SPOT_NAME, TOOL_NAME, weekdayOf } from './words';
+import { actionPlan, hourLabel, san, SPOT_NAME, TOOL_NAME, weekdayOf } from './words';
 
 /** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
 const MAX_FRAME_SECONDS = 0.1;
@@ -50,7 +56,7 @@ interface Morning {
   name: 'morning';
   view: PublicMorning;
   /** 押したボタン。場所をまだ選んでいなければ、action は none のまま */
-  picking: { tool: ToolId; verb: Verb } | null;
+  picking: Pick | null;
   action: MorningAction;
   onStart(action: MorningAction): void;
 }
@@ -136,10 +142,10 @@ export class GameScreen {
     this.tools.replaceChildren(
       section(
         '今朝の場（1つだけ変えられます）',
-        toolChooser(view.tools, picking, (tool, verb) => {
-          const same = picking?.tool === tool && picking.verb === verb;
-          phase.picking = same ? null : { tool, verb };
-          phase.action = (!same && actionWithoutSpot(tool, verb)) || NONE;
+        toolChooser(view.tools, picking, (pick) => {
+          const same = isSamePick(picking, pick);
+          phase.picking = same ? null : pick;
+          phase.action = (!same && actionWithoutSpot(pick)) || NONE;
           this.updateMorning();
           this.tools
             .querySelector<HTMLElement>(`[aria-pressed='true']`)
@@ -148,23 +154,18 @@ export class GameScreen {
       ),
     );
 
-    const needsSpot =
-      picking && picking.tool !== 'standup' && picking.verb !== 'remove' ? picking.tool : null;
+    const placing = picking && needsSpot(picking);
     // 狭い画面では、場を選ぶ欄が床より下にある。場所を選ぶときは、床が見えるところまで戻す
-    if (needsSpot) this.stage.root.scrollIntoView({ block: 'nearest' });
+    if (placing) this.stage.root.scrollIntoView({ block: 'nearest' });
     const chosenSpot = 'spot' in action ? action.spot : null;
-    this.stage.showSpots(needsSpot ? spotsFor(view.tools, needsSpot) : [], chosenSpot, (spot) => {
-      phase.action = {
-        type: picking!.verb as 'place' | 'move',
-        tool: needsSpot!,
-        spot,
-      };
+    this.stage.showSpots(placing ? spotsFor(view.tools, placing) : [], chosenSpot, (spot) => {
+      phase.action = actionAt(picking!, spot);
       this.updateMorning();
       this.controls.querySelector('button')?.focus();
     });
 
-    const label = actionLabel(action);
-    const start = button(label ? 'これで始める' : 'このまま始める', () => phase.onStart(action));
+    const plan = actionPlan(action);
+    const start = button(plan ? 'これで始める' : 'このまま始める', () => phase.onStart(action));
     start.className = 'primary';
     const cancel = button('取り消す', () => {
       phase.picking = null;
@@ -175,23 +176,16 @@ export class GameScreen {
     this.controls.replaceChildren(
       start,
       ...(picking ? [cancel] : []),
-      el('p', 'hint', this.morningHint(phase, needsSpot)),
+      el(
+        'p',
+        'hint',
+        plan ??
+          (placing
+            ? `床の上で、${TOOL_NAME[placing]}を置く場所を選んでください`
+            : '何も変えずに、1日を見守ります'),
+      ),
     );
     this.render();
-  }
-
-  private morningHint({ action, picking }: Morning, needsSpot: ToolId | null): string {
-    if (action.type !== 'none') {
-      const { tool } = action;
-      if ('spot' in action) {
-        const verb = action.type === 'place' ? 'に置きます' : 'へ動かします';
-        return `${TOOL_NAME[tool]}を${SPOT_NAME[action.spot]}${verb}`;
-      }
-      if (tool === 'standup') return action.type === 'place' ? '朝会を始めます' : '朝会をやめます';
-      return `${TOOL_NAME[tool]}を外します`;
-    }
-    if (needsSpot && picking) return `床の上で、${TOOL_NAME[needsSpot]}を置く場所を選んでください`;
-    return '何も変えずに、1日を見守ります';
   }
 
   // ---- 昼 ----
@@ -333,20 +327,18 @@ export class GameScreen {
       const { view, action } = phase;
       // 選んだ操作を、始める前に床の上で見せる
       const tools = toolsAfter(view.tools, action);
-      const board = boardAfter(view.board, action);
-      const fades = fadesOf(board, { day: view.day, tick: 0 });
+      const boards = withFades(boardsAfter(view.boards, action), { day: view.day, tick: 0 });
       setText(this.clock, `${weekday} 朝`);
       this.stage.draw({
         ...tools,
         poses: morningPoses(view),
         footprints: null,
-        board,
-        fades,
+        boards,
         cues: [],
         ...NO_SCENE,
         time: 0,
       });
-      this.showBoard(board, fades);
+      this.showBoards(boards);
       return;
     }
 
@@ -354,8 +346,7 @@ export class GameScreen {
     const isEvening = phase.name === 'evening';
     const time = isEvening ? DAY_END : phase.time;
     const tick = isEvening ? DAY_END : Math.floor(Math.min(time, LAST_MOMENT));
-    const board = boardAt(view, script, time);
-    const fades = fadesOf(board, { day: view.day, tick });
+    const boards = withFades(boardsAt(view, script, time), { day: view.day, tick });
     const cues = cuesAt(script, time);
     setText(this.clock, `${weekday} ${isEvening ? '夕方' : hourLabel(tick)}`);
     this.stage.draw(
@@ -370,8 +361,7 @@ export class GameScreen {
                 suzuki: poseAt(script, 'suzuki', time),
               },
         footprints: isEvening ? footprintsOf(view) : null,
-        board,
-        fades,
+        boards,
         cues: isEvening ? [] : cues,
         ...(isEvening
           ? NO_SCENE
@@ -382,18 +372,18 @@ export class GameScreen {
             }),
         time,
       },
-      cues.filter((c) => c.type === 'speech'),
+      cues.filter((c) => c.type === 'speech' || c.type === 'post'),
       isEvening ? undefined : cameraAt(script, time),
     );
-    this.showBoard(board, fades);
+    this.showBoards(boards);
     this.showRecords(script.records.filter((r) => r.at <= time));
   }
 
-  private showBoard(board: PublicBoard | null, fades: Record<MemberId, number>): void {
-    const key = JSON.stringify([board, fades]);
+  private showBoards(boards: readonly BoardView[]): void {
+    const key = JSON.stringify(boards);
     if (key === this.shownBoard) return;
     this.shownBoard = key;
-    this.cards.replaceChildren(...(board ? [section('かんばん', cardList(board, fades))] : []));
+    this.cards.replaceChildren(...boardSections(boards));
   }
 
   /** 記録は増えるだけなので、足りない分を足す。空を渡せば消える */

@@ -1,8 +1,16 @@
 // 単体テスト用に、決まった状況の工場を作る。
 
 import { createGame, playDay } from '../../src/sim';
-import { MEMBERS } from '../../src/sim/balance';
-import type { Block, GameState, MemberId, MorningAction, SimEvent } from '../../src/sim/types';
+import { BALANCE, MEMBERS } from '../../src/sim/balance';
+import type {
+  Block,
+  Board,
+  GameState,
+  MemberId,
+  MorningAction,
+  SimEvent,
+  SpotId,
+} from '../../src/sim/types';
 
 export const NONE: MorningAction = { type: 'none' };
 export const STANDUP: MorningAction = { type: 'place', tool: 'standup' };
@@ -40,6 +48,7 @@ export function addOpenBlock(
     unsaid: false,
     overlooked: false,
     notUpdated: false,
+    overload: null,
     ...over,
   };
   state.blocks.push(block);
@@ -52,6 +61,42 @@ export function playDays(state: GameState, count: number, action = NONE): GameSt
   for (let i = 0; i < count; i++) next = playDay(next, i === 0 ? action : NONE);
   return next;
 }
+
+/** まだ何も書いていないボード */
+export const blankBoard = (spot: SpotId, freshness = 0.9): Board => ({
+  spot,
+  freshness,
+  cards: { sato: null, tanaka: null, suzuki: null },
+});
+
+/** 何日目の朝に何をするかを並べて、10日間を遊ぶ */
+export function playActions(seed: number, actions: Record<number, MorningAction>): GameState {
+  let state = createGame(seed);
+  while (state.day <= BALANCE.days) state = playDay(state, actions[state.day] ?? NONE);
+  return state;
+}
+
+/** 新しい場を入れた遊び方。どの場も、どれかには出てくる */
+export const CROWDED: Record<string, Record<number, MorningAction>> = {
+  夕会とチャット: { 1: { type: 'place', tool: 'evening' }, 2: { type: 'place', tool: 'chat' } },
+  'ボード3枚と、朝会と夕会': {
+    1: STANDUP,
+    2: { type: 'place', tool: 'kanban', spot: 'entrance' },
+    3: { type: 'add', tool: 'kanban', spot: 'tea' },
+    4: { type: 'add', tool: 'kanban', spot: 'corridor' },
+    5: { type: 'place', tool: 'evening' },
+    7: { type: 'move', tool: 'kanban', from: 'tea', spot: 'line' },
+    9: { type: 'remove', tool: 'kanban', from: 'entrance' },
+  },
+  'あんどん3つと、進み具合表': {
+    1: { type: 'place', tool: 'andon', spot: 'line' },
+    2: { type: 'add', tool: 'andon', spot: 'itdesk' },
+    3: { type: 'add', tool: 'andon', spot: 'corridor' },
+    4: { type: 'place', tool: 'progress' },
+    6: { type: 'place', tool: 'chat' },
+    8: { type: 'remove', tool: 'andon', from: 'itdesk' },
+  },
+};
 
 export const eventsOf = (state: GameState): SimEvent[] =>
   state.history.flatMap((d) => d.ticks.flatMap((t) => t.events));
