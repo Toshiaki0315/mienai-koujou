@@ -17,10 +17,19 @@ npm run build     # dist/index.html ができます
 
 できた `dist/index.html` をダブルクリックすると、ブラウザで開いて最後まで遊べます。この1枚だけで動くので、人に渡すときもこのファイルだけで足ります。受け取った人に Node.js は要りません。
 
+Mac では、アプリにもできます。macOS と、Xcode か Command Line Tools が必要です。`npm install` は、まだなら自動で済ませます。
+
+```sh
+make app          # build/見えない工場.app ができます
+make dmg          # アプリを入れた、配布用の build/mienai-koujou.dmg ができます
+```
+
+アプリは macOS 13.3 以上向けです。Apple の開発者証明書で署名していないので、ダウンロードした人の Mac では、初めて開くときに止められます。「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を選ぶと開けます。
+
 ### 手を加える
 
 ```sh
-npm run dev       # 開発サーバー。直すと、すぐ画面に出ます
+make dev          # 開発サーバー（npm run dev と同じ）。直すと、すぐ画面に出ます
 npm run check     # 型検査と単体テスト
 npm run accept    # 合格テスト。src/sim/ を変えたら通します
 ```
@@ -43,6 +52,8 @@ Claude Code に頼むときは、このフォルダで `claude` を起動しま�
 | `src/screen/` | 画面。床の絵、昼の再生、朝と夕方、答え合わせ、結果、音 |
 | `src/main.ts` | 起動と、画面の切り替え |
 | `src/style.css` | 画面の見た目 |
+| `Makefile` | `make dev`、`make app`、`make dmg` の手順 |
+| `mac/` | Mac アプリの外側。窓、メニュー、アイコン |
 | `tests/acceptance/` | 設計の意図を固定する合格テスト |
 | `tests/unit/` | 単体テスト |
 | `dist/index.html` | `npm run build` でできる、遊ぶための1枚 |
