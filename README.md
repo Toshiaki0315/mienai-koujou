@@ -11,13 +11,16 @@ Node.js 22（22.12 以上）、24、26 のどれかが必要です。
 ### 遊ぶ
 
 ```sh
-npm install
-npm run build     # dist/index.html ができます
+make html         # dist/index.html ができます
 ```
+
+`make` がない環境では、`npm install` のあとに `npm run build` でも同じものができます。
 
 できた `dist/index.html` をダブルクリックすると、ブラウザで開いて最後まで遊べます。この1枚だけで動くので、人に渡すときもこのファイルだけで足ります。受け取った人に Node.js は要りません。
 
-Mac では、アプリにもできます。macOS と、Xcode か Command Line Tools が必要です。`npm install` は、まだなら自動で済ませます。
+最初の画面で、遊ぶ工場を1番と2番から選べます。
+
+Mac では、アプリにもできます。macOS と、Xcode か Command Line Tools が必要です。
 
 ```sh
 make app          # build/見えない工場.app ができます
@@ -52,11 +55,11 @@ Claude Code に頼むときは、このフォルダで `claude` を起動しま�
 | `src/screen/` | 画面。床の絵、昼の再生、朝と夕方、答え合わせ、結果、音 |
 | `src/main.ts` | 起動と、画面の切り替え |
 | `src/style.css` | 画面の見た目 |
-| `Makefile` | `make dev`、`make app`、`make dmg` の手順 |
+| `Makefile` | `make dev`、`make html`、`make app`、`make dmg` の手順 |
 | `mac/` | Mac アプリの外側。窓、メニュー、アイコン |
 | `tests/acceptance/` | 設計の意図を固定する合格テスト |
 | `tests/unit/` | 単体テスト |
-| `dist/index.html` | `npm run build` でできる、遊ぶための1枚 |
+| `dist/index.html` | `make html` でできる、遊ぶための1枚 |
 | `.claude/settings.json` | 下の2つの仕掛け |
 
 ## 入れてある仕掛け

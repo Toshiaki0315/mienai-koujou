@@ -112,6 +112,23 @@ button:focus-visible {
   justify-self: start;
 }
 
+.factories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.factories span {
+  margin-right: 0.25rem;
+}
+
+.factories button {
+  min-width: 44px;
+}
+
 .seed {
   color: var(--ink-soft);
   font-size: 0.875rem;

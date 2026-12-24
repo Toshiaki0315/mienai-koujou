@@ -14,19 +14,26 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 const screen = new GameScreen();
 /** 「別の工場で」で選ぶ番号の範囲。研修で伝えやすいように、3けたまでにする */
 const MAX_SEED = 999;
+/** 最初の画面で選べる工場。番号を打たなくても、全員が同じ工場にそろえられるようにする */
+const LISTED_SEEDS = [1, 2];
 
 function seedFromUrl(): number {
   const seed = Number(new URLSearchParams(location.search).get('seed') ?? 1);
   return Number.isInteger(seed) ? seed : 1;
 }
 
-/** 今とは違う工場の番号。URL も書き換えて、読み直しても人に渡しても同じ工場になるようにする */
+/** URL も書き換えて、読み直しても人に渡しても同じ工場になるようにする */
+function writeSeedToUrl(seed: number): void {
+  const url = new URL(location.href);
+  url.searchParams.set('seed', String(seed));
+  history.replaceState(null, '', url);
+}
+
+/** 今とは違う工場の番号 */
 function pickOtherSeed(seed: number): number {
   const picked = 1 + Math.floor(Math.random() * (MAX_SEED - 1));
   const other = picked >= seed && seed >= 1 ? picked + 1 : picked;
-  const url = new URL(location.href);
-  url.searchParams.set('seed', String(other));
-  history.replaceState(null, '', url);
+  writeSeedToUrl(other);
   return other;
 }
 
@@ -36,8 +43,28 @@ function show(node: HTMLElement): void {
   scrollTo(0, 0);
 }
 
+/** 工場の番号を選ぶボタン。URL でほかの番号を指定していれば、それも並べる */
+function factoryPicker(current: number, onPick: (seed: number) => void): HTMLElement {
+  const label = el('span', '', '工場の番号');
+  label.id = 'factory-label';
+  const group = el('div', 'factories');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-labelledby', label.id);
+  const seeds = [...new Set([...LISTED_SEEDS, current])];
+  const buttons = seeds.map((seed) => button(String(seed), () => pick(seed)));
+  const mark = (picked: number) =>
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(seeds[i] === picked)));
+  const pick = (seed: number) => {
+    mark(seed);
+    onPick(seed);
+  };
+  mark(current);
+  group.append(label, ...buttons);
+  return group;
+}
+
 function showStart(): void {
-  const seed = seedFromUrl();
+  let seed = seedFromUrl();
   const main = el('main', 'start');
   const start = button('月曜の朝から始める', () => {
     prepareSound();
@@ -57,7 +84,10 @@ function showStart(): void {
       'あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。',
     ),
     start,
-    el('p', 'seed', `工場の番号：${seed}`),
+    factoryPicker(seed, (picked) => {
+      seed = picked;
+      writeSeedToUrl(picked);
+    }),
   );
   show(main);
 }

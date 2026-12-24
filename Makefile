@@ -1,4 +1,5 @@
 # make dev   開発サーバーを起動する
+# make html  ブラウザで遊ぶ1枚の HTML を作る（dist/index.html）
 # make app   Mac アプリを作る（build/見えない工場.app）
 # make dmg   配布用の dmg を作る（build/mienai-koujou.dmg）
 #
@@ -10,16 +11,20 @@ DMG := build/mienai-koujou.dmg
 # vite の出力が動く、いちばん古い macOS（Safari 16.4 と同じ WebKit が入っている）
 MACOS := 13.3
 SWIFTC := xcrun swiftc -swift-version 5 -O
+HTML := dist/index.html
 VERSION = $(shell node -p "require('./package.json').version")
 
-.PHONY: dev app dmg
+.PHONY: dev html app dmg
 .DELETE_ON_ERROR:
 
 dev: node_modules
 	npm run dev
 
-app: node_modules build/mienai-koujou build/icon.icns
+html: node_modules
 	npm run build
+	@echo "できました: $(HTML)"
+
+app: html build/mienai-koujou build/icon.icns
 	rm -rf "$(APP)"
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp mac/Info.plist "$(APP)/Contents/Info.plist"
@@ -28,7 +33,7 @@ app: node_modules build/mienai-koujou build/icon.icns
 	plutil -replace CFBundleVersion -string "$(VERSION)" "$(APP)/Contents/Info.plist"
 	plutil -replace LSMinimumSystemVersion -string "$(MACOS)" "$(APP)/Contents/Info.plist"
 	cp build/mienai-koujou "$(APP)/Contents/MacOS/"
-	cp build/icon.icns dist/index.html "$(APP)/Contents/Resources/"
+	cp build/icon.icns $(HTML) "$(APP)/Contents/Resources/"
 	codesign --force --sign - "$(APP)"
 	@echo "できました: $(APP)"
 
