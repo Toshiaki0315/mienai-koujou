@@ -1,0 +1,109 @@
+// 昼の画面に実態が漏れないことの見張り（SPEC.md 7.1）
+
+import { describe, expect, test } from 'vitest';
+import { MEMBERS } from '../../src/sim/balance';
+import type { Activity, GameState, HiddenCause } from '../../src/sim/types';
+import { publicDay, publicMorning } from '../../src/screen/public-day';
+import { assignIssues } from '../../src/screen/words';
+import { PLAYERS, playThrough } from '../acceptance/players';
+
+const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.kanbanOnly, PLAYERS.everything].flatMap(
+  (player) => [1, 2, 3, 4, 5].map((seed) => playThrough(player, seed)),
+);
+const DAYS = Array.from({ length: 10 }, (_, i) => i + 1);
+
+/** 見せてはいけないものだけを、でたらめに書き換える */
+function scrambleReality(state: GameState): GameState {
+  const fake = structuredClone(state);
+  const flip: Record<Activity, Activity> = {
+    work: 'stuck',
+    stuck: 'done',
+    done: 'work',
+    help: 'stuck',
+  };
+  for (const log of fake.history) {
+    log.overhead.kanban += 99;
+    for (const tick of log.ticks) {
+      for (const m of MEMBERS) {
+        tick.members[m].activity = flip[tick.members[m].activity];
+        tick.members[m].trustLevel = 'low';
+      }
+      tick.hidden = [
+        { blockId: 'x', owner: 'sato', needs: 'tanaka', cause: 'unsaid' satisfies HiddenCause, onBoard: true },
+      ];
+      tick.events = tick.events.filter((e) => e.type !== 'block_started' && e.type !== 'card_done');
+      tick.events.unshift({ type: 'block_started', blockId: 'sato-1', owner: 'sato' });
+      tick.events.unshift({ type: 'card_done', member: 'suzuki', card: 3 });
+    }
+  }
+  for (const m of MEMBERS) {
+    fake.members[m].trust = 1;
+    fake.members[m].cardsDone = 0;
+  }
+  for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null });
+  if (fake.tools.kanban) fake.tools.kanban.freshness = 0.2;
+  return fake;
+}
+
+describe('昼の画面に渡すもの', () => {
+  test('実態だけを書き換えても、朝、昼、夕方の画面は何ひとつ変わらない', () => {
+    for (const state of PLAYED)
+      for (const day of DAYS)
+        expect(publicDay(scrambleReality(state), day)).toEqual(publicDay(state, day));
+    for (const state of PLAYED)
+      expect(publicMorning(scrambleReality(state))).toEqual(publicMorning(state));
+  });
+
+  test('自力で解けたことは、解けたしるしとして出さない', () => {
+    const idle = playThrough(PLAYERS.idle, 1);
+    expect(idle.blocks.some((b) => b.solvedBy === 'alone')).toBe(true);
+    for (const day of DAYS)
+      expect(publicDay(idle, day).hours.flatMap((h) => h.events)).toEqual([]);
+  });
+
+  test('朝、昼、夕方の画面のうち、シミュレーションの記録を読むのは public-day.ts だけ', () => {
+    const files = import.meta.glob<string>('../../src/screen/*.ts', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const harmless = ['MemberId', 'Moment', 'MorningAction', 'SpotId', 'ToolId'];
+    // 確かめた相手についての報告は、確かめる画面でだけ扱う
+    const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
+    // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない
+    const revealing = /\/(review|review-words|review-screen|result-screen|bars)\.ts$/;
+    expect(Object.keys(files).filter((path) => revealing.test(path))).toHaveLength(5);
+    expect(Object.keys(files).length).toBeGreaterThan(10);
+    for (const [path, source] of Object.entries(files)) {
+      if (path.endsWith('/public-day.ts') || revealing.test(path)) continue;
+      expect(source, path).not.toMatch(/from '\.\/(review|result|bars)/);
+      for (const [, names, from] of source.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {
+        if (!from!.includes('/sim')) continue;
+        expect(['../sim/types', '../sim/balance'], path).toContain(from);
+        if (from === '../sim/types')
+          for (const name of names!.split(',').map((n) => n.trim()).filter(Boolean))
+            if (name !== 'CheckReport' || !checking.some((c) => path.endsWith(`/${c}`)))
+              expect(harmless, `${path} の ${name}`).toContain(name);
+      }
+    }
+  });
+});
+
+test('詰まりの内容は、組ごとに上から順に使い、同じ工場で重ならない', () => {
+  const pair = { owner: 'sato', needs: 'tanaka' } as const;
+  const issues = assignIssues([
+    { id: 'a', ...pair },
+    { id: 'b', owner: 'suzuki', needs: 'tanaka' },
+    { id: 'c', ...pair },
+  ]);
+  expect(issues.get('a')).toEqual({
+    text: '検査結果を現場の端末に出す方法がわからない',
+    askTo: 'tanaka',
+  });
+  expect(issues.get('b')!.text).toBe('画像の保存先に入れない');
+  expect(issues.get('c')!.text).toBe('カメラ用のLANを引いてよい場所がわからない');
+  for (const { blocks } of PLAYED) {
+    const texts = [...assignIssues(blocks).values()].map((i) => i.text);
+    expect(new Set(texts).size).toBe(texts.length);
+  }
+});

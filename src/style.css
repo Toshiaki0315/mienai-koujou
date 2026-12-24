@@ -1,0 +1,1078 @@
+:root {
+  --ink: #22302f;
+  --ink-soft: #5b6764;
+  --paper: #f3f1ea;
+  --card: #fffdf6;
+  --rule: #d5d0c0;
+  --ok: #2f7858;
+  --stuck: #b83426;
+  --self-run: #f0a51e;
+  /* 答え合わせの帯。作業と完了は背景として灰色に寄せ、見てほしいところだけに色をつける */
+  --work: #b9c4be;
+  --finished: #d4d0bf;
+  --help: #e8a317;
+  --seen: #2f8f63;
+  --unseen: #22302f;
+  --overhead: #8a7350;
+  font-family: system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  line-height: 1.6;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+button {
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  /* 続けて押しても、画面が拡大されないようにする */
+  touch-action: manipulation;
+}
+
+button:hover:not(:disabled) {
+  background: #eae5d6;
+}
+
+button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+
+button.primary {
+  min-height: 56px;
+  padding-inline: 2rem;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 1.125rem;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #3a4b49;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--self-run);
+  outline-offset: 2px;
+}
+
+/* はじめの画面 */
+
+.start {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 40rem;
+  margin: 16vh auto 0;
+  padding: 0 1.25rem;
+}
+
+.start h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+
+.start .primary {
+  justify-self: start;
+}
+
+.seed {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+/* 朝、昼、夕方の画面 */
+
+.game {
+  display: grid;
+  grid-template:
+    'bar bar' auto
+    'stage side' auto
+    'controls side' 1fr
+    / minmax(0, 1fr) 20rem;
+  gap: 0.875rem 1.25rem;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 0.875rem 1.25rem;
+}
+
+.bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.bar h1 {
+  font-size: 1.125rem;
+}
+
+.days {
+  display: flex;
+  gap: 4px;
+  font-size: 0.8125rem;
+}
+
+.days li {
+  width: 1.75rem;
+  border-bottom: 3px solid var(--rule);
+  text-align: center;
+}
+
+.days li:nth-child(5) {
+  margin-right: 0.75rem;
+}
+
+.days .past {
+  border-color: var(--ink-soft);
+  color: var(--ink-soft);
+}
+
+.days [aria-current] {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+
+.clock {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock strong {
+  font-size: 1.25rem;
+}
+
+.remaining {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.stage {
+  grid-area: stage;
+  position: relative;
+  aspect-ratio: 16 / 10;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.labels,
+.bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.labels span {
+  position: absolute;
+  translate: -50% -50%;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  /* 狭い画面では設備の絵に重なるので、文字のまわりを明るく縁取る */
+  text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 3px var(--paper);
+}
+
+.labels .seat {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 11.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 2px solid var(--who);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.bubble b {
+  margin-right: 0.4rem;
+  color: var(--who);
+}
+
+/* 人と場所を選ぶボタン。床の上に重ねる */
+
+.people,
+.spots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.people button,
+.spots button {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.people button {
+  top: 0;
+  left: 0;
+  width: max(44px, 6.5%);
+  aspect-ratio: 1;
+  border: 3px solid transparent;
+  border-radius: 50%;
+}
+
+.people button:hover:not(:disabled) {
+  border-color: var(--who);
+  background: rgb(255 253 246 / 0.35);
+}
+
+.spots button {
+  display: grid;
+  place-items: center;
+  width: max(44px, 6.4cqw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 0;
+}
+
+/* 枠は床の目印に合わせ、押せる範囲はそれより広くとる */
+.spots button::before {
+  content: '';
+  width: 6.3cqw;
+  height: 5.7cqw;
+  border: 3px solid var(--self-run);
+  border-radius: 8px;
+  background: rgb(240 165 30 / 0.28);
+}
+
+.spots button:hover:not(:disabled) {
+  background: transparent;
+}
+
+.spots button:hover::before {
+  background: rgb(240 165 30 / 0.5);
+}
+
+/* 選んだ場所には、置いたあとの場がそのまま見える */
+.spots button[aria-pressed='true']::before {
+  border-color: transparent;
+  background: transparent;
+}
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 0.5rem;
+}
+
+.controls button:first-child {
+  min-width: 7rem;
+}
+
+.hint {
+  margin-left: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.tools {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tools li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.tool-name b {
+  margin-right: 0.5rem;
+  font-size: 1rem;
+}
+
+.tools .note {
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.verbs {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.verbs button {
+  padding-inline: 0.875rem;
+}
+
+.side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.side h2 {
+  margin-bottom: 0.375rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.875rem;
+}
+
+.card-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.card {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-top: 4px solid color-mix(in oklab, #b3ac9a var(--fade), var(--who));
+  border-radius: 4px;
+  /* 更新から時間がたつほど、紙が焼けたように色あせる */
+  background: color-mix(in oklab, #ddd6c4 var(--fade), var(--card));
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.card .status {
+  color: color-mix(in oklab, #6a6a5e var(--fade), var(--ok));
+  font-weight: 700;
+}
+
+.card.stuck .status {
+  padding: 0 0.4rem;
+  border-radius: 3px;
+  background: color-mix(in oklab, #7d6a60 var(--fade), var(--stuck));
+  color: #fff;
+}
+
+.card .done {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.card .updated {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.records {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.records li {
+  display: grid;
+  grid-template-columns: 3.75rem 1fr;
+  line-height: 1.45;
+}
+
+.records .when {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.records .self-run .what {
+  font-weight: 600;
+}
+
+/* 今起きたことは、光ってから落ち着く。自走の印は、少し遅れて弾む */
+.records .new {
+  animation: arrive 0.35s ease-out;
+}
+
+.records li {
+  border-radius: 4px;
+}
+
+.records .self-run.new {
+  animation:
+    arrive 0.35s ease-out,
+    glow 2.4s ease-out;
+}
+
+.records .new .badge {
+  animation: pop 0.45s 0.2s cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 0.6rem;
+  }
+}
+
+@keyframes glow {
+  from,
+  40% {
+    background: rgb(240 165 30 / 0.35);
+  }
+}
+
+@keyframes pop {
+  from {
+    scale: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .records .new,
+  .records .self-run.new,
+  .records .new .badge {
+    animation: none;
+  }
+}
+
+.badge {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 3px;
+  background: var(--self-run);
+  font-size: 0.75rem;
+}
+
+/* 近くで確かめる */
+
+.check {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.check::backdrop {
+  background: rgb(34 48 47 / 0.45);
+}
+
+.check h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.report {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.portrait {
+  text-align: center;
+}
+
+.portrait svg {
+  display: block;
+  width: 100%;
+}
+
+.words {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* 答え合わせ */
+
+.review,
+.result {
+  display: grid;
+  gap: 0.875rem;
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  /* 使えるブラウザでは、ことばの途中で折り返さない */
+  word-break: auto-phrase;
+}
+
+.review h1,
+.result h1 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.review h2,
+.result h2 {
+  font-size: 1rem;
+}
+
+.note {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.8125rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.legend li:nth-child(5) {
+  margin-left: 0.75rem;
+}
+
+.legend i {
+  width: 1rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+.week-chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 0.75rem;
+}
+
+.week-days {
+  grid-column: 3;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* 日の区切りと、今描いているところ。帯の並びに割り込まないように、浮かせて重ねる */
+.week-lines {
+  grid-area: 2 / 3 / 8 / 4;
+  position: absolute;
+  inset: 0;
+  border-right: 1px solid var(--rule);
+  background: repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px 20%);
+}
+
+.week-lines::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(var(--drawn) * 100%);
+  width: 2px;
+  background: var(--ink);
+}
+
+.drawn .week-lines::after {
+  display: none;
+}
+
+.who {
+  grid-row: span 2;
+  padding-left: 0.5rem;
+  border-left: 4px solid var(--who);
+}
+
+/* 人と人のあいだは、2段のあいだより広くあける */
+.first {
+  margin-top: 0.5rem;
+}
+
+.lane-name {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.lane {
+  position: relative;
+  height: 20px;
+  clip-path: inset(-8px calc(100% - var(--drawn) * 100%) -8px -4px);
+}
+
+.drawn .lane {
+  clip-path: none;
+}
+
+.lane > * {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  /* となりの帯とのすき間 */
+  border: solid var(--paper);
+  border-width: 0 2px 0 0;
+  border-radius: 5px;
+}
+
+i.work {
+  background: var(--work);
+}
+
+i.stuck {
+  background: var(--stuck);
+}
+
+i.help {
+  background: var(--help);
+}
+
+i.done {
+  background: var(--finished);
+}
+
+.seen,
+.lane .seen:hover:not(:disabled) {
+  background: var(--seen);
+}
+
+.unseen,
+.lane .unseen:hover:not(:disabled) {
+  background: var(--unseen);
+}
+
+/* 押せる範囲は、帯より広くとる */
+.lane button::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
+
+.lane .now {
+  outline: 3px solid var(--self-run);
+  outline-offset: 1px;
+}
+
+.caption {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-left: 4px solid var(--ink);
+  background: var(--card);
+  font-weight: 600;
+}
+
+.review > button {
+  justify-self: start;
+}
+
+.after {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.after .primary {
+  justify-self: start;
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 2rem;
+}
+
+.totals h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.totals h2 strong {
+  font-size: 1.375rem;
+}
+
+.totals h2 small {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.bars {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  line-height: 1.35;
+}
+
+.hours {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+/* 棒の先に数字を置くので、そのぶんの幅を残す */
+.hours i {
+  width: calc(var(--length) * (100% - 7.5rem));
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--bar);
+}
+
+.hours .value {
+  font-variant-numeric: tabular-nums;
+}
+
+.hours.before {
+  color: var(--ink-soft);
+}
+
+.hours.before i {
+  height: 8px;
+  background: color-mix(in oklab, var(--bar) 40%, var(--paper));
+}
+
+.unseen-label {
+  width: 2rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.hidden-hours {
+  --bar: var(--unseen);
+}
+
+.overhead-hours {
+  --bar: var(--overhead);
+}
+
+.troubles summary {
+  min-height: 44px;
+  padding-block: 0.625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.troubles ul {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.troubles li {
+  display: grid;
+  grid-template-columns: 9rem 1fr auto;
+  gap: 0 0.75rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--rule);
+}
+
+.troubles .when,
+.troubles p {
+  color: var(--ink-soft);
+}
+
+.troubles p {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.question {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* 結果 */
+
+.result {
+  gap: 1.75rem;
+  max-width: 56rem;
+}
+
+.rank {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.rank-letter {
+  font-size: 6rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.7fr;
+  gap: 1rem 2rem;
+  padding-block: 1.25rem;
+  border-block: 1px solid var(--rule);
+}
+
+.figure {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.stats .bars {
+  margin-block: 0.375rem;
+}
+
+.stats .bars li {
+  grid-template-columns: 3rem 1fr;
+}
+
+.take-home {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.result .buttons {
+  margin-top: 0;
+}
+
+@media (max-width: 60rem) {
+  .game {
+    grid-template:
+      'bar' auto
+      'stage' auto
+      'controls' auto
+      'side' auto
+      / minmax(0, 1fr);
+    padding: 0.625rem;
+  }
+
+  /* 昼は、床のすぐ下に今日の記録を出す。助け合いが始まったことを、床を見たまま読めるようにする */
+  [data-phase='day'] .side > section {
+    order: -2;
+  }
+
+  [data-phase='day'] .cards,
+  [data-phase='evening'] .cards {
+    order: -1;
+  }
+
+  /* 記録が増えても、下の札が動かない高さにそろえる */
+  [data-phase='day'] .records {
+    align-content: start;
+    height: 7.5rem;
+  }
+
+  .side {
+    gap: 0.875rem;
+  }
+
+  .cards:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .review,
+  .result {
+    padding: 0.875rem 0.625rem;
+  }
+
+  .week-chart {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.5rem;
+  }
+
+  .week-days {
+    grid-column: 2;
+  }
+
+  .week-lines {
+    grid-area: 2 / 2 / 11 / 3;
+  }
+
+  .legend li:nth-child(5) {
+    margin-left: 0;
+  }
+
+  .first:not(.who) {
+    margin-top: 0;
+  }
+
+  .who {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    justify-self: start;
+    z-index: 1;
+    padding-right: 0.5rem;
+    background: var(--paper);
+  }
+
+  .totals,
+  .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .bars li {
+    grid-template-columns: 8.5rem 1fr;
+  }
+
+  .troubles li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .troubles b,
+  .troubles p {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .troubles .end {
+    grid-area: 1 / 2;
+  }
+
+  .rank {
+    gap: 1rem;
+  }
+
+  .rank-letter {
+    font-size: 4.5rem;
+  }
+
+  /* 見出しを2行に収めて、床と記録を同じ画面に入れる */
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.125rem 0.5rem;
+  }
+
+  .bar h1 {
+    font-size: 0.9375rem;
+  }
+
+  .days {
+    grid-area: 2 / 1;
+    gap: 2px;
+  }
+
+  .days li {
+    width: 1.2rem;
+  }
+
+  .days li:nth-child(5) {
+    margin-right: 0.375rem;
+  }
+
+  .clock {
+    display: contents;
+  }
+
+  .clock strong {
+    grid-area: 2 / 2;
+    align-self: center;
+    font-size: 1.0625rem;
+  }
+
+  .remaining {
+    grid-area: 1 / 2;
+    align-self: center;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .labels span {
+    font-size: 0.625rem;
+  }
+
+  .bubble {
+    max-width: 15rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  .controls .hint {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .controls .primary {
+    font-size: 1.125rem;
+  }
+
+  .controls button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+}

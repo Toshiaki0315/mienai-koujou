@@ -1,0 +1,421 @@
+// 朝、昼、夕方を通して使う画面（SPEC.md 7.1 から 7.5）。
+// 受け取るのは、見せてよい形にしたものだけ。結果を計算したり変えたりはしない。
+
+import { BALANCE } from '../sim/balance';
+import type { CheckReport, MemberId, MorningAction, SpotId, ToolId } from '../sim/types';
+import { openCheckDialog } from './check-dialog';
+import { describeCheck } from './check-words';
+import { button, el, setText } from './dom';
+import { fadesOf, footprintsOf } from './evening';
+import { cameraAt } from './camera';
+import { besideSeatOf, SEAT, standingPoint } from './layout';
+import { actionWithoutSpot, spotsFor, type Verb } from './morning';
+import { advance, DAY_END, type Speed } from './playback';
+import {
+  boardAfter,
+  toolsAfter,
+  type PublicBoard,
+  type PublicDay,
+  type PublicMorning,
+  type PublicTools,
+} from './public-day';
+import {
+  boardAt,
+  cuesAt,
+  focusAt,
+  helpAround,
+  knotAt,
+  poseAt,
+  trailAt,
+  writeScript,
+  type Cue,
+  type DayScript,
+  type Pose,
+} from './script';
+import { cardList, recordItem, section, toolChooser, toolList } from './side';
+import { playNoticeSound, playSolvedSound } from './sound';
+import { Stage } from './stage';
+import { actionLabel, hourLabel, san, SPOT_NAME, TOOL_NAME, weekdayOf } from './words';
+
+/** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
+const MAX_FRAME_SECONDS = 0.1;
+/** 1日のうちの最後の時刻。これより先は、見せ場を見終わるための余韻 */
+const LAST_MOMENT = DAY_END - 1e-6;
+
+const NONE: MorningAction = { type: 'none' };
+/** 助け合いの見せ場がないとき */
+const NO_SCENE = { focus: null, trail: null, knot: null };
+
+interface Morning {
+  name: 'morning';
+  view: PublicMorning;
+  /** 押したボタン。場所をまだ選んでいなければ、action は none のまま */
+  picking: { tool: ToolId; verb: Verb } | null;
+  action: MorningAction;
+  onStart(action: MorningAction): void;
+}
+
+export interface DayHandlers {
+  /** 近くで確かめる。確かめたことが入った、その日の見せ方も返す */
+  onCheck(member: MemberId, tick: number): { view: PublicDay; report: CheckReport };
+  onEvening(): void;
+}
+
+interface Day extends DayHandlers {
+  name: 'day';
+  view: PublicDay;
+  script: DayScript;
+  time: number;
+}
+
+interface Evening {
+  name: 'evening';
+  view: PublicDay;
+  script: DayScript;
+}
+
+export class GameScreen {
+  readonly root = el('main', 'game');
+  private readonly days = el('ol', 'days');
+  private readonly clock = el('strong');
+  private readonly remaining = el('span', 'remaining');
+  private readonly controls = el('div', 'controls');
+  private readonly tools = el('div');
+  private readonly cards = el('div', 'cards');
+  private readonly records = el('ol', 'records');
+  private readonly recordSection = section('今日の記録', this.records);
+  private readonly stage = new Stage(
+    () => this.render(),
+    (member) => this.askToCheck(member),
+  );
+  private readonly pauseButton = button('一時停止', () => this.setPaused(!this.paused));
+  private readonly speedButton = button('2倍速', () => this.setSpeed(this.speed === 1 ? 2 : 1));
+  private readonly skipButton = button('夕方まで飛ばす', () => this.skipToEvening());
+  private readonly checkHint = el('p', 'hint');
+
+  private phase: Morning | Day | Evening | null = null;
+  private paused = false;
+  private speed: Speed = 1;
+  private lastFrame: number | null = null;
+  /** 今日、近くで確かめた時刻 */
+  private checkedAt: number | undefined;
+  private shownBoard = '';
+
+  constructor() {
+    this.speedButton.setAttribute('aria-pressed', 'false');
+    const clock = el('p', 'clock');
+    clock.append(this.clock, this.remaining);
+    const header = el('header', 'bar');
+    header.append(el('h1', '', '見えない工場'), this.days, clock);
+    this.records.setAttribute('aria-live', 'polite');
+    const side = el('aside', 'side');
+    side.append(this.tools, this.cards, this.recordSection);
+    this.root.append(header, this.stage.root, this.controls, side);
+    requestAnimationFrame(this.frame);
+  }
+
+  // ---- 朝 ----
+
+  showMorning(view: PublicMorning, onStart: Morning['onStart']): void {
+    this.phase = { name: 'morning', view, picking: null, action: NONE, onStart };
+    this.root.dataset.phase = 'morning';
+    this.stage.allowPeople(false);
+    this.stage.describe('朝の工場の床。場を置く場所を選べます');
+    this.showDate(view.day);
+    this.showRecords([]);
+    this.recordSection.hidden = true;
+    this.updateMorning();
+    this.controls.querySelector('button')?.focus();
+  }
+
+  private updateMorning(): void {
+    const { phase } = this;
+    if (phase?.name !== 'morning') return;
+    const { view, picking, action } = phase;
+
+    this.tools.replaceChildren(
+      section(
+        '今朝の場（1つだけ変えられます）',
+        toolChooser(view.tools, picking, (tool, verb) => {
+          const same = picking?.tool === tool && picking.verb === verb;
+          phase.picking = same ? null : { tool, verb };
+          phase.action = (!same && actionWithoutSpot(tool, verb)) || NONE;
+          this.updateMorning();
+          this.tools
+            .querySelector<HTMLElement>(`[aria-pressed='true']`)
+            ?.focus({ preventScroll: true });
+        }),
+      ),
+    );
+
+    const needsSpot =
+      picking && picking.tool !== 'standup' && picking.verb !== 'remove' ? picking.tool : null;
+    // 狭い画面では、場を選ぶ欄が床より下にある。場所を選ぶときは、床が見えるところまで戻す
+    if (needsSpot) this.stage.root.scrollIntoView({ block: 'nearest' });
+    const chosenSpot = 'spot' in action ? action.spot : null;
+    this.stage.showSpots(needsSpot ? spotsFor(view.tools, needsSpot) : [], chosenSpot, (spot) => {
+      phase.action = {
+        type: picking!.verb as 'place' | 'move',
+        tool: needsSpot!,
+        spot,
+      };
+      this.updateMorning();
+      this.controls.querySelector('button')?.focus();
+    });
+
+    const label = actionLabel(action);
+    const start = button(label ? 'これで始める' : 'このまま始める', () => phase.onStart(action));
+    start.className = 'primary';
+    const cancel = button('取り消す', () => {
+      phase.picking = null;
+      phase.action = NONE;
+      this.updateMorning();
+      this.controls.querySelector('button')?.focus();
+    });
+    this.controls.replaceChildren(
+      start,
+      ...(picking ? [cancel] : []),
+      el('p', 'hint', this.morningHint(phase, needsSpot)),
+    );
+    this.render();
+  }
+
+  private morningHint({ action, picking }: Morning, needsSpot: ToolId | null): string {
+    if (action.type !== 'none') {
+      const { tool } = action;
+      if ('spot' in action) {
+        const verb = action.type === 'place' ? 'に置きます' : 'へ動かします';
+        return `${TOOL_NAME[tool]}を${SPOT_NAME[action.spot]}${verb}`;
+      }
+      if (tool === 'standup') return action.type === 'place' ? '朝会を始めます' : '朝会をやめます';
+      return `${TOOL_NAME[tool]}を外します`;
+    }
+    if (needsSpot && picking) return `床の上で、${TOOL_NAME[needsSpot]}を置く場所を選んでください`;
+    return '何も変えずに、1日を見守ります';
+  }
+
+  // ---- 昼 ----
+
+  /** 1日を始めから再生する。夕方になったら onEvening を呼ぶ */
+  playDay(view: PublicDay, handlers: DayHandlers): void {
+    this.phase = { name: 'day', view, script: writeScript(view), time: 0, ...handlers };
+    this.root.dataset.phase = 'day';
+    this.lastFrame = null;
+    this.checkedAt = undefined;
+    this.stage.showSpots([], null, () => {});
+    this.stage.allowPeople(true);
+    this.stage.describe('昼の工場の床。3人の動きが見えます');
+    this.showDate(view.day);
+    this.showTools(view.tools);
+    this.recordSection.hidden = false;
+    this.showRecords([]);
+    setText(this.checkHint, '人を押すと、近くで確かめられます（1日1人まで）');
+    this.controls.replaceChildren(
+      this.pauseButton,
+      this.speedButton,
+      this.skipButton,
+      this.checkHint,
+    );
+    this.setPaused(false);
+    this.render();
+  }
+
+  private readonly frame = (now: number): void => {
+    requestAnimationFrame(this.frame);
+    const seconds = this.lastFrame === null ? 0 : (now - this.lastFrame) / 1000;
+    this.lastFrame = now;
+    const { phase } = this;
+    if (phase?.name !== 'day' || this.paused) return;
+
+    const before = phase.time;
+    const step = Math.min(MAX_FRAME_SECONDS, seconds);
+    phase.time = advance(phase.script.slow, before, step, this.speed, phase.script.end);
+    const starts = (type: Cue['type']) =>
+      phase.script.cues.some((c) => c.type === type && before < c.from && c.from <= phase.time);
+    if (starts('alert')) playNoticeSound();
+    if (starts('solved')) playSolvedSound();
+    this.render();
+    if (phase.time >= phase.script.end) phase.onEvening();
+  };
+
+  private skipToEvening(): void {
+    const { phase } = this;
+    if (phase?.name !== 'day') return;
+    phase.time = DAY_END;
+    this.render();
+    phase.onEvening();
+  }
+
+  private setPaused(paused: boolean): void {
+    this.paused = paused;
+    setText(this.pauseButton, paused ? '再開' : '一時停止');
+  }
+
+  private setSpeed(speed: Speed): void {
+    this.speed = speed;
+    this.speedButton.setAttribute('aria-pressed', String(speed === 2));
+  }
+
+  private askToCheck(member: MemberId): void {
+    const { phase } = this;
+    if (phase?.name !== 'day' || phase.view.check) return;
+    const wasPaused = this.paused;
+    this.setPaused(true);
+    const check = () => {
+      // 終わりぎわの見せ場を見ているあいだは、まだ17時台
+      const time = Math.min(phase.time, LAST_MOMENT);
+      const { view, report } = phase.onCheck(member, Math.floor(time));
+      const lines = describeCheck(report, helpAround(phase.script, member, time));
+      // 動きは変わらない。記録に確かめたことが加わり、この日は「自走」に数えなくなる
+      phase.view = view;
+      this.checkedAt = time;
+      phase.script = writeScript(view, time);
+      this.stage.allowPeople(false);
+      setText(this.checkHint, `今日は、${san(member)}を近くで確かめました`);
+      this.showRecords([]);
+      this.render();
+      return { lines, face: report.trustLevel };
+    };
+    openCheckDialog(this.root, member, check, () => {
+      this.setPaused(wasPaused);
+      this.pauseButton.focus();
+    });
+  }
+
+  // ---- 夕方 ----
+
+  showEvening(view: PublicDay, nextLabel: string, onNext: () => void): void {
+    this.phase = { name: 'evening', view, script: writeScript(view, this.checkedAt) };
+    this.root.dataset.phase = 'evening';
+    this.stage.allowPeople(false);
+    const footprints = footprintsOf(view);
+    const spoken = (Object.keys(footprints) as SpotId[]).flatMap((spot) => {
+      const { sato, tanaka, suzuki } = footprints[spot];
+      return sato + tanaka + suzuki
+        ? [`${SPOT_NAME[spot]}は、佐藤さん${sato}回、田中さん${tanaka}回、鈴木さん${suzuki}回`]
+        : [];
+    });
+    this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
+    this.showTools(view.tools);
+    const next = button(nextLabel, onNext);
+    next.className = 'primary';
+    this.controls.replaceChildren(
+      next,
+      el('p', 'hint', '足あと1つが、その場所の前を1回通ったしるしです'),
+    );
+    this.render();
+    next.focus();
+  }
+
+  // ---- 共通 ----
+
+  private showDate(day: number): void {
+    this.days.replaceChildren(
+      ...Array.from({ length: BALANCE.days }, (_, i) => {
+        const item = el('li', i + 1 < day ? 'past' : '', weekdayOf(i + 1));
+        if (i + 1 === day) item.setAttribute('aria-current', 'date');
+        return item;
+      }),
+    );
+    setText(this.remaining, `今日を入れて、あと${BALANCE.days - day + 1}日`);
+  }
+
+  private showTools(tools: PublicTools): void {
+    this.tools.replaceChildren(section('置いてある場', toolList(tools)));
+  }
+
+  private render(): void {
+    const { phase } = this;
+    if (!phase) return;
+    const weekday = `${weekdayOf(phase.view.day)}曜`;
+
+    if (phase.name === 'morning') {
+      const { view, action } = phase;
+      // 選んだ操作を、始める前に床の上で見せる
+      const tools = toolsAfter(view.tools, action);
+      const board = boardAfter(view.board, action);
+      const fades = fadesOf(board, { day: view.day, tick: 0 });
+      setText(this.clock, `${weekday} 朝`);
+      this.stage.draw({
+        ...tools,
+        poses: morningPoses(view),
+        footprints: null,
+        board,
+        fades,
+        cues: [],
+        ...NO_SCENE,
+        time: 0,
+      });
+      this.showBoard(board, fades);
+      return;
+    }
+
+    const { view, script } = phase;
+    const isEvening = phase.name === 'evening';
+    const time = isEvening ? DAY_END : phase.time;
+    const tick = isEvening ? DAY_END : Math.floor(Math.min(time, LAST_MOMENT));
+    const board = boardAt(view, script, time);
+    const fades = fadesOf(board, { day: view.day, tick });
+    const cues = cuesAt(script, time);
+    setText(this.clock, `${weekday} ${isEvening ? '夕方' : hourLabel(tick)}`);
+    this.stage.draw(
+      {
+        ...view.tools,
+        poses:
+          isEvening
+            ? null
+            : {
+                sato: poseAt(script, 'sato', time),
+                tanaka: poseAt(script, 'tanaka', time),
+                suzuki: poseAt(script, 'suzuki', time),
+              },
+        footprints: isEvening ? footprintsOf(view) : null,
+        board,
+        fades,
+        cues: isEvening ? [] : cues,
+        ...(isEvening
+          ? NO_SCENE
+          : {
+              focus: focusAt(script, time),
+              trail: trailAt(script, time),
+              knot: knotAt(script, time),
+            }),
+        time,
+      },
+      cues.filter((c) => c.type === 'speech'),
+      isEvening ? undefined : cameraAt(script, time),
+    );
+    this.showBoard(board, fades);
+    this.showRecords(script.records.filter((r) => r.at <= time));
+  }
+
+  private showBoard(board: PublicBoard | null, fades: Record<MemberId, number>): void {
+    const key = JSON.stringify([board, fades]);
+    if (key === this.shownBoard) return;
+    this.shownBoard = key;
+    this.cards.replaceChildren(...(board ? [section('かんばん', cardList(board, fades))] : []));
+  }
+
+  /** 記録は増えるだけなので、足りない分を足す。空を渡せば消える */
+  private showRecords(lines: DayScript['records']): void {
+    if (lines.length < this.records.childElementCount) this.records.replaceChildren();
+    const added = lines.slice(this.records.childElementCount);
+    if (added.length === 0) return;
+    const items = added.map(recordItem);
+    // 1行だけ増えたときは、今起きたこととして目立たせる。まとめて増えるのは、作り直したとき
+    if (items.length === 1) items[0]!.classList.add('new');
+    this.records.append(...items);
+    this.records.scrollTop = this.records.scrollHeight;
+  }
+}
+
+/** 朝は自分の席から始まる。前の日から助け合いが続いていれば、相手の席の横 */
+function morningPoses({ help }: PublicMorning): Record<MemberId, Pose> {
+  const poseOf = (member: MemberId): Pose => ({
+    point:
+      help?.helper === member ? standingPoint(besideSeatOf(help.owner, member)) : SEAT[member],
+    moving: false,
+    facing: 0,
+  });
+  return { sato: poseOf('sato'), tanaka: poseOf('tanaka'), suzuki: poseOf('suzuki') };
+}

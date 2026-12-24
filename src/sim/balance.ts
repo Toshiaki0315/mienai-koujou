@@ -1,0 +1,88 @@
+// ゲームの数値はすべてここに置く。意味と使いどころは SPEC.md 4章。
+// 変えたら npm run accept で、遊び方ごとの差が残っているか確かめる。
+
+import type { MemberId, SpotId } from './types';
+
+export const MEMBERS: readonly MemberId[] = ['sato', 'tanaka', 'suzuki'];
+
+/** 誰もが通りうる共用の場所 */
+export const SHARED_SPOTS: readonly SpotId[] = ['entrance', 'corridor', 'tea'];
+
+/** 各自の席の横にある場所 */
+export const OWN_SPOT: Readonly<Record<MemberId, SpotId>> = {
+  sato: 'line',
+  tanaka: 'itdesk',
+  suzuki: 'lab',
+};
+
+export const BALANCE = {
+  // 期間（時間の単位は 1 時間 = 1 tick）
+  days: 10,
+  daysPerWeek: 5,
+  ticksPerDay: 8,
+
+  // 仕事の量
+  cardsPerMember: 5,
+  cardHours: { min: 8, max: 10 },
+  blocksPerMember: 3,
+  /** 詰まりが起きる位置。カードの 20% から 80% のあいだ */
+  blockPosition: { min: 0.2, max: 0.8 },
+  /** 誰の助けもなく自力で解くまでの時間 */
+  selfSolveHours: 24,
+  /** 解ける人が来てから解けるまでの時間。2人とも手が止まる */
+  helpHours: 2,
+
+  // 人ごとの違い
+  /** 口に出しやすさ。朝会（ボードなし）とあんどんで使う */
+  openness: { sato: 0.5, tanaka: 0.9, suzuki: 0.8 },
+  /** 自分の詰まりに気づくまでの時間 */
+  noticeHours: { sato: 1, tanaka: 1, suzuki: 3 },
+
+  // 人の動き
+  /** 席を離れて歩く時間。10時の休憩、昼休み明け、15時の休憩、帰りぎわ */
+  walkTicks: [1, 3, 5, 7],
+  passChance: { habit: 0.9, notHabit: 0.1, meeting: 0.05, othersDesk: 0.05 },
+  /** 全員は通らない共用の場所を、1人ではなく2人がふだん通る確率 */
+  habitOfTwoChance: 0.5,
+  /** 席を立つしぐさの出やすさ */
+  standUpChance: { stuck: 0.5, other: 0.12 },
+
+  // 信頼（0 から 100）
+  trust: {
+    min: 0,
+    max: 100,
+    start: 55,
+    high: 60,
+    mid: 40,
+    helped: 6,
+    helper: 3,
+    /** 夕方の時点で longStuckHours 以上止まっていた日 */
+    longStuck: -3,
+    longStuckHours: 8,
+  },
+  /** 詰まりを隠さず出す確率 */
+  honesty: { high: 1, mid: 0.9, low: 0.15 },
+
+  // 場ごとの効き目と手間（手間は 1 人あたりの時間）
+  kanban: {
+    freshStart: 0.9,
+    freshAfterMove: 0.6,
+    freshUp: 0.05,
+    freshDown: -0.1,
+    freshMin: 0.2,
+    freshMax: 0.95,
+    updateHours: 0.25,
+  },
+  standup: { baseHours: 0.25, hoursPerIssue: 0.25, maxHours: 1, gatherHours: 0.25 },
+  andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
+  /** 場が3つ置かれている日の二重記入 */
+  duplicateHours: 0.75,
+  /** ボードかあんどんを動かした日の、探す手間 */
+  moveHours: 0.5,
+
+  // 近くで確かめる（1日1人まで）
+  check: { hours: 0.5, watchedWithinDays: 2, watchedTrust: -12 },
+
+  // 評価
+  rank: { selfRunForA: 0.5, cardsForC: 12 },
+} as const;

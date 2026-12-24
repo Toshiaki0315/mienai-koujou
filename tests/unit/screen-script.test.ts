@@ -1,0 +1,189 @@
+// 昼の再生が DayLog と合っていることの見張り（SPEC.md 7.2、7.4）
+
+import { describe, expect, test } from 'vitest';
+import { playDay, createGame } from '../../src/sim';
+import { BALANCE, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
+import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
+import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
+import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
+import { publicDay } from '../../src/screen/public-day';
+import { boardAt, poseAt, writeScript, type DayScript } from '../../src/screen/script';
+import { PLAYERS, playThrough } from '../acceptance/players';
+
+const SPOTS = Object.keys(SPOT) as SpotId[];
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function playActions(seed: number, actions: Record<number, MorningAction>): GameState {
+  let state = createGame(seed);
+  while (state.day <= BALANCE.days) state = playDay(state, actions[state.day] ?? { type: 'none' });
+  return state;
+}
+
+const STANDUP: MorningAction = { type: 'place', tool: 'standup' };
+const board = (spot: SpotId): MorningAction => ({ type: 'place', tool: 'kanban', spot });
+const andon = (spot: SpotId): MorningAction => ({ type: 'place', tool: 'andon', spot });
+const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/** 段階2の2通りに加えて、場と場所のいろいろな組み合わせ */
+const GAMES: [string, GameState[]][] = [
+  ['操作なし', seeds.map((s) => playActions(s, {}))],
+  ['朝会と、給茶機のかんばん', seeds.map((s) => playActions(s, { 1: STANDUP, 2: board('tea') }))],
+  ['3つとも', seeds.map((s) => playThrough(PLAYERS.everything, s))],
+  ['毎日動かす', seeds.map((s) => playThrough(PLAYERS.mover, s))],
+  ['席の横', seeds.map((s) => playActions(s, { 1: board('line'), 2: andon('itdesk') }))],
+  ['上の列', seeds.map((s) => playActions(s, { 1: board('lab'), 2: andon('meeting'), 3: STANDUP }))],
+];
+
+interface Played {
+  log: DayLog;
+  script: DayScript;
+  state: GameState;
+}
+const daysOf = (states: GameState[]): Played[] =>
+  states.flatMap((state) =>
+    state.history.map((log) => ({ log, state, script: writeScript(publicDay(state, log.day)) })),
+  );
+
+/** その1時間に通った位置。0.01時間ごとに調べる */
+const pathIn = (script: DayScript, member: MemberId, tick: number) =>
+  Array.from({ length: 100 }, (_, i) => poseAt(script, member, tick + i / 100).point);
+
+describe.each(GAMES)('%s', (_, states) => {
+  const days = daysOf(states);
+
+  test('歩く時間には、passed の場所の前にだけ立ち、ほかの場所には近づかない', () => {
+    for (const { log, script } of days)
+      for (const tick of BALANCE.walkTicks)
+        for (const m of MEMBERS) {
+          const path = pathIn(script, m, tick);
+          for (const spot of SPOTS) {
+            if (spot === OWN_SPOT[m]) continue;
+            const nearest = Math.min(
+              ...path.map((p) => distance(p, standingPoint(frontOf(spot, m)))),
+            );
+            const where = `${log.day}日目 ${tick} ${m} ${spot}`;
+            if (log.ticks[tick]!.members[m].passed.includes(spot))
+              expect(nearest, where).toBeLessThan(0.05);
+            else expect(nearest, where).toBeGreaterThanOrEqual(1);
+          }
+        }
+  });
+
+  test('動きは途切れない。前の動きが終わった位置から、次の動きが始まる', () => {
+    for (const { script } of days)
+      for (const m of MEMBERS) {
+        let at = script.start[m];
+        let time = 0;
+        for (const leg of script.legs[m]) {
+          expect(leg.from).toBeGreaterThanOrEqual(time - 1e-9);
+          expect(leg.to).toBeGreaterThan(leg.from);
+          expect(distance(leg.points[0]!, at)).toBeLessThan(1e-9);
+          at = leg.points.at(-1)!;
+          time = leg.to;
+        }
+        expect(time).toBeLessThanOrEqual(DAY_END + 1e-9);
+      }
+  });
+
+  test('席を立つしぐさは、stoodUp の時間にだけ出る（助け合いの最中は出さない）', () => {
+    for (const { log, script } of days)
+      log.ticks.forEach(({ members, events }, tick) => {
+        for (const m of MEMBERS) {
+          // 歩く時間は、席を立つ、歩く、助けに行く、の順に動く
+          const leavesAfterWalk =
+            BALANCE.walkTicks.some((t) => t === tick) &&
+            events.some((e) => e.type === 'help_started' && (e.helper === m || e.owner === m));
+          const fidgets = script.legs[m].filter(
+            (l) =>
+              l.from >= tick &&
+              l.from < tick + 1 &&
+              l.points.length > 2 &&
+              l.points.every((p) => distance(p, SEAT[m]) < 1.2),
+          );
+          const isFree = members[m].activity !== 'help' || leavesAfterWalk;
+          const expected = members[m].stoodUp && isFree ? 1 : 0;
+          expect(fidgets.length, `${log.day}日目 ${tick} ${m}`).toBe(expected);
+        }
+      });
+  });
+
+  test('助け合いの2人は、行ってから解けるまで、相手の席に並んでいる', () => {
+    for (const { log, script } of days) {
+      const starts = log.ticks.flatMap(({ events }, tick) =>
+        events.flatMap((e) => (e.type === 'help_started' ? [{ ...e, tick }] : [])),
+      );
+      expect(script.slow).toHaveLength(starts.length);
+      starts.forEach(({ helper, owner }, i) => {
+        for (const time of [script.slow[i]!.to, script.slow[i]!.to + 0.7]) {
+          if (time > DAY_END) continue;
+          const beside = standingPoint(besideSeatOf(owner, helper));
+          expect(distance(poseAt(script, helper, time).point, beside)).toBeLessThan(0.01);
+          expect(distance(poseAt(script, owner, time).point, SEAT[owner])).toBeLessThan(0.01);
+        }
+      });
+    }
+  });
+
+  test('その日の終わりに見えているボードは、書かれた札と同じ', () => {
+    for (const state of states) {
+      const view = publicDay(state, BALANCE.days);
+      const shown = boardAt(view, writeScript(view), DAY_END);
+      const cards = state.tools.kanban?.cards ?? null;
+      if (!cards) {
+        expect(shown).toBeNull();
+        continue;
+      }
+      for (const m of MEMBERS) {
+        const { status, cardsDone, updatedAt } = cards[m] ?? {};
+        if (!cards[m]) expect(shown![m]).toBeNull();
+        else expect(shown![m]).toMatchObject({ status, cardsDone, updatedAt });
+        expect(Boolean(shown![m]?.issue)).toBe(Boolean(cards[m]?.blockId));
+      }
+    }
+  });
+});
+
+describe('自走の印', () => {
+  test('朝に操作した日には付かず、見守った日の助け合いに付く', () => {
+    const state = playActions(1, { 1: STANDUP, 2: board('tea') });
+    const marks = daysOf([state]).flatMap(({ log, script }) =>
+      script.records.filter((r) => r.text.includes('ところへ行った')).map((r) => [log.day, r.selfRun]),
+    );
+    expect(marks.length).toBeGreaterThan(5);
+    for (const [day, selfRun] of marks) expect(selfRun).toBe(Number(day) > 2);
+  });
+});
+
+describe('再生の時計', () => {
+  const secondsToEnd = (slow: DayScript['slow'], frame: number, speed: 1 | 2) => {
+    let time = 0;
+    let frames = 0;
+    while (time < DAY_END) {
+      time = advance(slow, time, frame, speed);
+      frames++;
+    }
+    return frames * frame;
+  };
+  const slow = [{ from: 2.3, to: 2.5 }];
+
+  test('等速は1日24秒、2倍速は12秒', () => {
+    expect(secondsToEnd([], 1 / 60, 1)).toBeCloseTo(24, 1);
+    expect(secondsToEnd([], 1 / 60, 2)).toBeCloseTo(12, 1);
+  });
+
+  test('助けに行くところだけ、速さによらず1.5秒かける', () => {
+    expect(advance(slow, 2.3, HELP_SECONDS, 1)).toBeCloseTo(2.5);
+    expect(advance(slow, 2.3, HELP_SECONDS, 2)).toBeCloseTo(2.5);
+    expect(secondsToEnd(slow, 1 / 60, 1)).toBeCloseTo(24 - 0.6 + 1.5, 1);
+  });
+
+  test('コマの細かさが違っても、同じ秒数で同じ時刻に着く', () => {
+    const run = (frame: number) => {
+      let time = 0;
+      for (let i = 0; i < 10 / frame; i++) time = advance(slow, time, frame, 1);
+      return time;
+    };
+    expect(run(0.01)).toBeCloseTo(run(0.1), 6);
+    expect(run(0.5)).toBeCloseTo(run(0.1), 6);
+  });
+});

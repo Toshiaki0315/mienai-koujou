@@ -1,0 +1,211 @@
+// 助け合いの瞬間の見せ方（SPEC.md 7.4）
+
+import { describe, expect, test } from 'vitest';
+import { BALANCE, MEMBERS } from '../../src/sim/balance';
+import type { DayLog } from '../../src/sim/types';
+import { cameraAt, MAX_ZOOM, WIDE } from '../../src/screen/camera';
+import { besideSeatOf, COLS, ROWS, standingPoint, type Point } from '../../src/screen/layout';
+import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
+import { publicDay } from '../../src/screen/public-day';
+import {
+  cuesAt,
+  focusAt,
+  knotAt,
+  poseAt,
+  trailAt,
+  writeScript,
+  type DayScript,
+} from '../../src/screen/script';
+import { PLAYERS, playThrough } from '../acceptance/players';
+
+const GAMES = [PLAYERS.facilitator, PLAYERS.everything, PLAYERS.mover, PLAYERS.kanbanOnly].flatMap(
+  (player) => [1, 2, 3, 4, 5, 6].map((seed) => playThrough(player, seed)),
+);
+const PLAYED: { log: DayLog; script: DayScript }[][] = GAMES.map((state) =>
+  state.history.map((log) => ({ log, script: writeScript(publicDay(state, log.day)) })),
+);
+const DAYS = PLAYED.flat();
+/** その日に「！」が出た助け合い */
+const DEPARTURES = DAYS.flatMap(({ script }) =>
+  script.helps.flatMap((help) =>
+    help.leaveAt === null ? [] : [{ script, help, leaveAt: help.leaveAt }],
+  ),
+);
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const times = (script: DayScript, step: number) =>
+  Array.from({ length: Math.floor(script.end / step) + 1 }, (_, i) => i * step);
+
+describe('助けに行くところ', () => {
+  test('「！」が出てから一拍おき、立ち止まって相手のほうを見てから歩き出す', () => {
+    expect(DEPARTURES.length).toBeGreaterThan(100);
+    for (const { script, help, leaveAt } of DEPARTURES) {
+      const alert = script.cues.find((c) => c.type === 'alert' && c.from === help.from);
+      expect(alert).toMatchObject({ member: help.helper });
+      expect(leaveAt - help.from).toBeGreaterThan(0.049);
+      const before = poseAt(script, help.helper, leaveAt - 0.001);
+      expect(before.moving).toBe(false);
+      expect(distance(before.point, poseAt(script, help.helper, help.from + 0.001).point)).toBe(0);
+      expect(poseAt(script, help.helper, leaveAt + 0.05).moving).toBe(true);
+    }
+  });
+
+  test('ゆっくりになるのは、歩き出してから着くまで。速さによらず、ちょうど1.5秒', () => {
+    for (const { script, help, leaveAt } of DEPARTURES) {
+      expect(script.slow).toContainEqual({ from: leaveAt, to: help.arriveAt });
+      const { point } = poseAt(script, help.helper, help.arriveAt);
+      expect(distance(point, standingPoint(besideSeatOf(help.owner, help.helper)))).toBeLessThan(1e-9);
+      for (const speed of [1, 2] as const)
+        expect(advance(script.slow, leaveAt, HELP_SECONDS, speed, script.end)).toBeCloseTo(help.arriveAt);
+    }
+  });
+
+  test('あんどんで知ったときは、鳴る前に「！」を出さない', () => {
+    let heard = 0;
+    for (const { log, script } of DAYS)
+      log.ticks.forEach(({ events }, tick) => {
+        const departure = events.find((e) => e.type === 'help_started');
+        if (!departure || !events.some((e) => e.type === 'andon_rung')) return;
+        const inTick = <T extends { from: number }>(c: T) => Math.floor(c.from) === tick;
+        const alert = script.cues.find((c) => c.type === 'alert' && inTick(c))!;
+        for (const ring of script.cues.filter((c) => c.type === 'ring' && inTick(c))) {
+          heard++;
+          expect(ring.from).toBeLessThan(alert.from);
+        }
+      });
+    expect(heard).toBeGreaterThan(5);
+  });
+
+  test('足あとは、助けに行く人の道だけに、歩いた分だけ残る', () => {
+    for (const { script, help, leaveAt } of DEPARTURES) {
+      expect(trailAt(script, leaveAt - 0.01)?.points ?? []).toHaveLength(0);
+      const half = trailAt(script, (leaveAt + help.arriveAt) / 2)!;
+      const all = trailAt(script, help.arriveAt)!;
+      expect(all.member).toBe(help.helper);
+      expect(all.points.length).toBeGreaterThan(half.points.length);
+      expect(all.points.slice(0, half.points.length)).toEqual(half.points);
+    }
+  });
+});
+
+describe('助け合いのあいだ', () => {
+  test('2人は向き合う。関わらない人は正面を向く', () => {
+    for (const { script, help } of DEPARTURES) {
+      const time = help.arriveAt + 0.01;
+      const [helper, owner] = [help.helper, help.owner].map((m) => poseAt(script, m, time));
+      expect(helper!.facing).toBe(Math.sign(owner!.point.x - helper!.point.x));
+      expect(owner!.facing).toBe(-helper!.facing);
+      const other = MEMBERS.find((m) => m !== help.helper && m !== help.owner)!;
+      const pose = poseAt(script, other, time);
+      if (!pose.moving) expect(pose.facing).toBe(0);
+    }
+  });
+
+  test('糸は、着いたときにもつれていて、戻ることなくほどけ、解けた瞬間にまっすぐになる', () => {
+    for (const { script } of DAYS)
+      for (const help of script.helps) {
+        let before = 0;
+        for (const time of times(script, 0.05)) {
+          if (time < help.arriveAt || time >= help.solvedAt) continue;
+          const { progress } = knotAt(script, time)!;
+          expect(progress).toBeGreaterThanOrEqual(before);
+          expect(progress).toBeLessThan(1);
+          before = progress;
+        }
+      }
+    for (const { script } of DAYS)
+      for (const cue of script.cues)
+        if (cue.type === 'solved') expect(knotAt(script, cue.from + 0.001)!.progress).toBe(1);
+  });
+
+  test('日をまたいでも、糸のほどけ具合は続きから始まる', () => {
+    let carried = 0;
+    for (const game of PLAYED)
+      game.slice(1).forEach(({ script }, i) => {
+        const today = script.helps.find((h) => h.leaveAt === null);
+        if (!today) return;
+        carried++;
+        const yesterday = knotAt(game[i]!.script, DAY_END)!;
+        expect(knotAt(script, 0)!.progress).toBeCloseTo(yesterday.progress, 6);
+      });
+    expect(carried).toBeGreaterThan(20);
+  });
+});
+
+describe('寄り方', () => {
+  test('見せ場のほかでは、床の全体を見せる', () => {
+    for (const { log, script } of DAYS) {
+      const moments = log.ticks.flatMap((t) => t.events).filter(
+        (e) => e.type === 'help_started' || (e.type === 'solved' && e.by === 'help'),
+      );
+      expect(script.highlights).toHaveLength(moments.length);
+      for (const time of times(script, 0.1)) {
+        if (focusAt(script, time)) continue;
+        expect(cameraAt(script, time)).toEqual(WIDE);
+        expect(trailAt(script, time)).toBeNull();
+      }
+    }
+  });
+
+  test('2人は必ず画面の中にいて、床の外は見えない', () => {
+    for (const { script } of DAYS)
+      for (const { from, to, pair } of script.highlights)
+        for (let time = from; time < to + 0.3; time += 0.02) {
+          const { left, top, scale } = cameraAt(script, time);
+          expect(scale).toBeGreaterThanOrEqual(1);
+          expect(scale).toBeLessThanOrEqual(MAX_ZOOM + 1e-9);
+          for (const [start, size] of [[left, COLS], [top, ROWS]] as const) {
+            expect(start).toBeGreaterThanOrEqual(0);
+            expect(start + size / scale).toBeLessThanOrEqual(size + 1e-9);
+          }
+          if (time > to) continue;
+          for (const m of [pair.helper, pair.owner]) {
+            const { x, y } = poseAt(script, m, time).point;
+            expect(x + 0.5).toBeGreaterThan(left);
+            expect(x + 0.5).toBeLessThan(left + COLS / scale);
+            expect(y + 0.5).toBeGreaterThan(top);
+            expect(y + 0.5).toBeLessThan(top + ROWS / scale);
+          }
+        }
+  });
+
+  test('寄りは、途中で飛ばない', () => {
+    for (const { script } of DAYS.slice(0, 60)) {
+      let before = cameraAt(script, 0);
+      for (const time of times(script, 0.002)) {
+        const now = cameraAt(script, time);
+        // ゆっくり再生のあいだは、0.002 がおよそ1コマ（1/60秒）にあたる
+        expect(Math.abs(now.scale - before.scale)).toBeLessThan(0.02);
+        expect(Math.hypot(now.left - before.left, now.top - before.top)).toBeLessThan(0.5);
+        before = now;
+      }
+    }
+  });
+});
+
+describe('1日の終わり', () => {
+  test('終わりぎわに助け合いがなければ、ちょうど17時台の終わりで夕方になる', () => {
+    for (const { log, script } of DAYS) {
+      const late = log.ticks[BALANCE.ticksPerDay - 1]!.events.some(
+        (e) => e.type === 'help_started' || (e.type === 'solved' && e.by === 'help'),
+      );
+      if (!late) expect(script.end).toBe(DAY_END);
+      expect(script.end).toBeLessThan(DAY_END + 0.3);
+    }
+  });
+
+  test('17時台の助け合いも、着いたところや手を合わせるところまで見てから夕方になる', () => {
+    let late = 0;
+    for (const { script } of DAYS) {
+      for (const { to } of script.highlights) expect(script.end - to).toBeGreaterThan(0.27);
+      if (script.end > DAY_END) late++;
+      expect(focusAt(script, script.end)).toBeNull();
+      expect(cuesAt(script, script.end)).toEqual([]);
+    }
+    expect(late).toBeGreaterThan(20);
+  });
+
+  test('余韻のあいだに、新しい記録や札の書き換えは起きない', () => {
+    for (const { script } of DAYS)
+      for (const { at } of [...script.records, ...script.cardChanges]) expect(at).toBeLessThan(DAY_END);
+  });
+});
