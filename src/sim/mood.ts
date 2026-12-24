@@ -2,6 +2,7 @@
 // 進行役が見るだけのもので、メンバーは見て動かない。ゲームの進み方は変えない
 
 import { BALANCE, forEachMember, MEMBERS } from './balance';
+import { isAway } from './factory';
 import { chance, helpOf, noticedBlockOf, type Hour, type Today } from './hour';
 import { createRng } from './rng';
 import { honestyOf } from './trust';
@@ -31,7 +32,7 @@ const relievedBy = (events: readonly SimEvent[], needsOf: (blockId: string) => M
 export function postMoods(
   { state, troubledHours }: Today,
   events: readonly SimEvent[],
-): Record<MemberId, Mood> {
+): Record<MemberId, Mood | null> {
   const rng = createRng((state.seed * 1000 + state.day) ^ MOOD_STREAM);
   const relieved = relievedBy(events, (id) => state.blocks.find((b) => b.id === id)!.needs);
   return forEachMember((m) => {
@@ -39,6 +40,6 @@ export function postMoods(
     const felt = hours >= BALANCE.mood.badHours ? 0 : hours > 0 ? 1 : 2;
     const hides = !chance(rng, honestyOf(state.members[m].trust));
     const steps = felt + Number(relieved.has(m)) + Number(hides);
-    return MOODS[Math.min(steps, MOODS.length - 1)]!;
+    return isAway(state, m) ? null : MOODS[Math.min(steps, MOODS.length - 1)]!;
   });
 }

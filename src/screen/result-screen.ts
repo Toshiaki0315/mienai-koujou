@@ -1,21 +1,36 @@
 // 結果の画面（SPEC.md 7.7）
 
 import { TOTAL_CARDS } from '../sim/balance';
-import type { GameResult } from '../sim/types';
+import type { ChallengeId, GameResult, MemberId } from '../sim/types';
 import { barList } from './bars';
+import { CHALLENGE } from './briefing';
 import { button, el, primaryButton } from './dom';
-import { addHidden, longestCause, totalOf, type WeekReview } from './review';
-import { CAUSE_LABEL, hoursLabel, QUESTION, RANK_SENTENCE } from './review-words';
+import { addHidden, longestCause, longestHidden, totalOf, type WeekReview } from './review';
+import {
+  CAUSE_LABEL,
+  challengeSentence,
+  hoursLabel,
+  QUESTION,
+  RANK_SENTENCE,
+  solvedChallenge,
+} from './review-words';
 
 export interface ResultHandlers {
   onSameFactory(): void;
   onOtherFactory(): void;
 }
 
+export interface ResultContext {
+  challenge: ChallengeId;
+  /** 1週目と2週目の見立て。選んでいなければ null */
+  guesses: readonly (MemberId | null)[];
+}
+
 export function resultScreen(
   seed: number,
   result: GameResult,
   weeks: readonly [WeekReview, WeekReview],
+  { challenge, guesses }: ResultContext,
   { onSameFactory, onOtherFactory }: ResultHandlers,
 ): HTMLElement {
   const root = el('main', 'result');
@@ -29,6 +44,17 @@ export function resultScreen(
     el('p', 'seed', `工場の番号：${seed}`),
   );
   rank.append(letter, said);
+
+  const isSolved = solvedChallenge(weeks[1], challenge);
+  const task = el('section', isSolved ? 'task solved' : 'task');
+  task.append(
+    el('p', 'kicker', 'この工場の課題'),
+    el('h2', '', `${CHALLENGE[challenge].title}　→　${isSolved ? '解決' : '残っています'}`),
+    el('p', '', challengeSentence(weeks[1], challenge)),
+  );
+  const guessed = guesses.filter((g) => g !== null).length;
+  const hits = guesses.filter((g, i) => g && longestHidden(weeks[i]!).includes(g)).length;
+  if (guessed) task.append(el('p', 'note', `見立ては、${guessed}回のうち${hits}回当たりました`));
 
   const stats = el('div', 'stats');
   const stat = (label: string, body: HTMLElement, note: string) => {
@@ -57,7 +83,7 @@ export function resultScreen(
     ),
     stat('見えなかった時間', change, '解ける人が知らないまま過ぎた時間'),
   );
-  root.append(rank, stats);
+  root.append(rank, task, stats);
 
   const hidden = addHidden(weeks[0].hidden, weeks[1].hidden);
   const cause = longestCause(hidden);

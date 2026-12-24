@@ -55,6 +55,32 @@ export type TrustLevel = 'high' | 'mid' | 'low';
 /** ニコニコカレンダーに貼る顔。いい調子、ふつう、しんどい */
 export type Mood = 'good' | 'fair' | 'bad';
 
+/**
+ * 工場の課題。はじめに、どんなことで困っているか（SPEC.md 4.8）。
+ * empty は、困りごとを出す場がない。unread は、かんばんを誰も見ていない。scattered は、かんばんが何枚もある。
+ * noisy は、知らせが鳴りすぎる。quiet は、悪い知らせを言い出しにくい
+ */
+export type ChallengeId = 'empty' | 'unread' | 'scattered' | 'noisy' | 'quiet';
+
+/** 2週目の月曜の朝に起きること（SPEC.md 4.9） */
+export type Incident =
+  /** 全員が通っていた from に、人が来なくなる。代わりに to を通る */
+  | { type: 'detour'; from: SpotId; to: SpotId }
+  /** member が until の日まで出張する。工場には、いない */
+  | { type: 'trip'; member: MemberId; until: number }
+  /** 新しい品種が加わり、止まっていることに、自分では気づきにくくなる */
+  | { type: 'novelty' };
+
+/** 工場ごとの事情。はじめに置いてある場と、2週目の出来事 */
+export interface Factory {
+  challenge: ChallengeId;
+  /** 置いた順 */
+  kanban: SpotId[];
+  andon: SpotId[];
+  standup: boolean;
+  incident: Incident | null;
+}
+
 /** 場に使った時間の内訳 */
 export type OverheadKind =
   | 'standup' // 朝会そのもの
@@ -179,12 +205,13 @@ export interface DayLog {
   ticks: TickLog[];
   /** 全員の合計時間 */
   overhead: Record<OverheadKind, number>;
-  /** 夕方に、各自が貼った顔。本人が選んだものなので、実態と違うことがある */
-  moods: Record<MemberId, Mood>;
+  /** 夕方に、各自が貼った顔。本人が選んだものなので、実態と違うことがある。出張中なら null */
+  moods: Record<MemberId, Mood | null>;
 }
 
 export interface GameState {
   seed: number;
+  factory: Factory;
   /** 次に始まる日。1 から 10。11 なら終了 */
   day: number;
   /** 1日の朝にできる操作の数。ふりかえりを開くたびに1つ増える */

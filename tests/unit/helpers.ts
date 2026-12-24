@@ -1,6 +1,6 @@
 // 単体テスト用に、決まった状況の工場を作る。
 
-import { createGame, playDay } from '../../src/sim';
+import { createFactory, createGame, playDay } from '../../src/sim';
 import { BALANCE, forEachMember, MEMBERS } from '../../src/sim/balance';
 import type {
   Block,
@@ -80,11 +80,20 @@ export const blankBoard = (spot: SpotId, freshness = 0.9): Board => ({
 });
 
 /** 何日目の朝に何をするかを並べて、10日間を遊ぶ */
-export function playActions(seed: number, actions: Record<number, Morning>): GameState {
-  let state = createGame(seed);
+export function playActions(
+  seed: number,
+  actions: Record<number, Morning>,
+  create = createGame,
+): GameState {
+  let state = create(seed);
   while (state.day <= BALANCE.days) state = playDay(state, actions[state.day] ?? NONE);
   return state;
 }
+
+/** 課題と2週目の出来事がある工場で、途中からチャットを始める。5つの課題と3つの出来事が、どれも出てくる */
+export const REAL_FACTORIES: readonly GameState[] = SEEDS.slice(0, 40).map((seed) =>
+  playActions(seed, { 6: { type: 'place', tool: 'chat' } }, createFactory),
+);
 
 /** 新しい場を入れた遊び方。どの場も、どれかには出てくる */
 export const CROWDED: Record<string, Record<number, Morning>> = {

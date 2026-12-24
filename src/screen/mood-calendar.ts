@@ -1,11 +1,11 @@
-// 朝に見せる、その週のニコニコカレンダー（SPEC.md 7.3）。月曜の朝は、先週の分を見せる。
-// 並べるのは、前の日までに各自が夕方に貼った顔。どうしてその顔なのかは、ここでは説明しない
+// その週のニコニコカレンダー（SPEC.md 7.3、7.5）。月曜の朝は先週の分を、金曜の夕方は、その日までの分を見せる。
+// 並べるのは、各自が夕方に貼った顔。どうしてその顔なのかは、ここでは説明しない
 
 import { BALANCE, DEPT, MEMBERS } from '../sim/balance';
 import type { DeptId, MemberId, Mood } from '../sim/types';
 import { setWho } from './colors';
 import { el } from './dom';
-import type { PublicMorning } from './public-day';
+import type { PublicMoods } from './public-day';
 import { DEPT_NAME, MEMBER_NAME, MOOD_NAME, weekdayOf, weekOf } from './words';
 
 const DEPTS: readonly DeptId[] = [...new Set(MEMBERS.map((m) => DEPT[m]))];
@@ -35,9 +35,9 @@ function legend(): HTMLElement {
 }
 
 /** 1つの部署の、1週間ぶんの表。今日からあとは、まだ空けておく */
-function deptTable(dept: DeptId, { day, moodWeek, moods }: PublicMorning): HTMLElement {
+function deptTable(dept: DeptId, moods: PublicMoods, day: number): HTMLElement {
   const table = el('table');
-  const first = (moodWeek - 1) * BALANCE.daysPerWeek + 1;
+  const first = (moods.week - 1) * BALANCE.daysPerWeek + 1;
   const days = Array.from({ length: BALANCE.daysPerWeek }, (_, i) => first + i);
 
   const head = el('tr');
@@ -59,9 +59,10 @@ function deptTable(dept: DeptId, { day, moodWeek, moods }: PublicMorning): HTMLE
     name.scope = 'row';
     setWho(name, member);
     const cells = days.map((d) => {
-      const mood = moods.find((m) => m.day === d)?.faces[member];
+      const mood = moods.days.find((m) => m.day === d)?.faces[member];
       const cell = el('td');
       if (mood) cell.append(faceIcon(mood), el('span', 'spoken-only', MOOD_NAME[mood]));
+      else if (mood === null) cell.append(el('span', 'trip', '出張'));
       else cell.append(el('span', 'face empty'), el('span', 'spoken-only', 'まだ'));
       return cell;
     });
@@ -75,16 +76,17 @@ function deptTable(dept: DeptId, { day, moodWeek, moods }: PublicMorning): HTMLE
   return table;
 }
 
-export function moodCalendar(view: PublicMorning): HTMLElement {
+/** day は今日。その曜日に印を付ける */
+export function moodCalendar(moods: PublicMoods, day: number): HTMLElement {
   const node = el('section', 'moods');
   const head = el('div', 'moods-head');
   head.append(
-    el('h2', '', `${view.moodWeek < weekOf(view.day) ? '先週の' : ''}ニコニコカレンダー`),
+    el('h2', '', `${moods.week < weekOf(day) ? '先週の' : ''}ニコニコカレンダー`),
     el('p', '', '1日の終わりに、各自がその日の調子を貼ります'),
     legend(),
   );
   const tables = el('div', 'moods-tables');
-  tables.append(...DEPTS.map((dept) => deptTable(dept, view)));
+  tables.append(...DEPTS.map((dept) => deptTable(dept, moods, day)));
   node.append(head, tables);
   return node;
 }

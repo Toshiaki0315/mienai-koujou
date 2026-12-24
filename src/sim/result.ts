@@ -3,9 +3,10 @@
 import { BALANCE, MEMBERS, TOTAL_CARDS } from './balance';
 import type { GameResult, GameState } from './types';
 
-function rankOf(result: Omit<GameResult, 'rank'>): GameResult['rank'] {
+function rankOf(result: Omit<GameResult, 'rank'>, hadIncident: boolean): GameResult['rank'] {
   const { cardsDone, onTime, selfRunRate, operatedDays } = result;
-  const letTeamRun = operatedDays.every((day) => day <= BALANCE.daysPerWeek);
+  const touched = operatedDays.filter((day) => day > BALANCE.daysPerWeek).length;
+  const letTeamRun = touched <= (hadIncident ? BALANCE.incident.responseDays : 0);
   if (onTime && letTeamRun) return 'S';
   if (onTime && selfRunRate >= BALANCE.rank.selfRunForA) return 'A';
   if (onTime) return 'B';
@@ -27,5 +28,5 @@ export function getResult(state: GameState): GameResult {
     selfRunRate: started.length === 0 ? 0 : selfRun.length / started.length,
     operatedDays,
   };
-  return { ...result, rank: rankOf(result) };
+  return { ...result, rank: rankOf(result, state.factory.incident !== null) };
 }

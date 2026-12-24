@@ -1,6 +1,7 @@
 // 手順2。席を離れて歩き、通りがかったボードに書き、読む（SPEC.md 4.3、4.5）
 
 import { BALANCE, MEMBERS, OWN_SPOT, SHARED_SPOTS } from './balance';
+import { isAway } from './factory';
 import { isOnBoard, isWrittenOn } from './hidden';
 import {
   chance,
@@ -96,7 +97,7 @@ function boardsOnTheWay(hour: Hour, member: MemberId): Board[] {
 export function walk(hour: Hour): void {
   const { state, rng } = hour;
   for (const member of MEMBERS) {
-    if (helpOf(state, member)) continue;
+    if (helpOf(state, member) || isAway(state, member)) continue;
     hour.passed[member] = ALL_SPOTS.filter(
       (spot) => spot !== OWN_SPOT[member] && chance(rng, passChance(state, member, spot)),
     );

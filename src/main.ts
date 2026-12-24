@@ -1,6 +1,8 @@
 import './style.css';
-import { checkMember, createGame, getResult, playDay } from './sim';
+import { checkMember, createFactory, getResult, playDay } from './sim';
 import { BALANCE, MEMBERS } from './sim/balance';
+import type { MemberId } from './sim/types';
+import { challengeCard } from './screen/briefing';
 import { el, primaryButton } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
@@ -34,9 +36,8 @@ function show(node: HTMLElement): void {
   scrollTo(0, 0);
 }
 
-function showStart(): void {
-  // 番号を指定していなければ、開くたびに違う工場で始める
-  const seed = seedFromUrl() ?? pickSeed();
+/** 工場の課題を読んでから始める画面 */
+function showStart(seed: number): void {
   const main = el('main', 'start');
   const start = primaryButton('月曜の朝から始める', () => {
     prepareSound();
@@ -54,6 +55,7 @@ function showStart(): void {
       '',
       `あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。1日の朝に、${BALANCE.morningLimit}つまで変えられます。`,
     ),
+    challengeCard(createFactory(seed).factory.challenge),
     start,
     el('p', 'seed', `工場の番号：${seed}`),
   );
@@ -65,7 +67,10 @@ function showStart(): void {
  * last は、すぐ前に同じ工場を遊んだときの残りの仕事。答え合わせにだけ渡す
  */
 function play(seed: number, last: Burndown | null = null): void {
-  let state = createGame(seed);
+  let state = createFactory(seed);
+  const { challenge } = state.factory;
+  /** 週ごとの見立て */
+  const guesses: (MemberId | null)[] = [];
 
   const morning = (): void => {
     show(screen.root);
@@ -81,7 +86,14 @@ function play(seed: number, last: Burndown | null = null): void {
         onEvening() {
           const isFriday = day % BALANCE.daysPerWeek === 0;
           const label = isFriday ? '答え合わせへ' : `${weekdayOf(day + 1)}曜の朝へ`;
-          screen.showEvening(publicDay(state, day), label, isFriday ? review : morning);
+          screen.showEvening(publicDay(state, day), label, (guess) => {
+            if (!isFriday) {
+              morning();
+              return;
+            }
+            guesses.push(guess);
+            review();
+          });
         },
       });
     });
@@ -91,21 +103,26 @@ function play(seed: number, last: Burndown | null = null): void {
   const review = (): void => {
     const first = reviewWeek(state, 1);
     if (state.day <= BALANCE.days) {
-      show(reviewScreen(first, null, last, '第2週の月曜の朝へ', morning));
+      const context = { challenge, guess: guesses[0]! };
+      show(reviewScreen(first, context, null, last, '第2週の月曜の朝へ', morning));
       return;
     }
     const second = reviewWeek(state, 2);
     const result = () =>
       show(
-        resultScreen(seed, getResult(state), [first, second], {
+        resultScreen(seed, getResult(state), [first, second], { challenge, guesses }, {
           onSameFactory: () => play(seed, second.burndown),
-          onOtherFactory: () => play(pickSeed(seed)),
+          // 課題が変わるので、はじめの画面から始める
+          onOtherFactory: () => showStart(pickSeed(seed)),
         }),
       );
-    show(reviewScreen(second, first, last, '結果を見る', result));
+    show(
+      reviewScreen(second, { challenge, guess: guesses[1]! }, first, last, '結果を見る', result),
+    );
   };
 
   morning();
 }
 
-showStart();
+// 番号を指定していなければ、開くたびに違う工場で始める
+showStart(seedFromUrl() ?? pickSeed());

@@ -1,8 +1,9 @@
 // ゲームの用意。SPEC.md 4.1
 
 import { BALANCE, DEPT, forEachMember, MEMBERS, SHARED_SPOTS } from './balance';
+import { factoryOf, PLAIN } from './factory';
 import { createRng, type Rng } from './rng';
-import type { Block, GameState, MemberId, MemberState, SpotId } from './types';
+import type { Block, Factory, GameState, MemberId, MemberState, SpotId } from './types';
 
 const between = (rng: Rng, range: { min: number; max: number }) =>
   range.min + rng.next() * (range.max - range.min);
@@ -59,15 +60,17 @@ function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): 
     }));
 }
 
-/** 新しいゲーム。同じ seed なら同じ工場になる */
-export function createGame(seed: number): GameState {
+/** 新しいゲーム。同じ seed なら同じ工場になる。factory を渡さなければ、何の場もなく、何も起きない */
+export function createGame(seed: number, factory: Factory = PLAIN): GameState {
   const rng = createRng(seed);
   const habits = assignHabits(rng);
+  const lighter = factory === PLAIN ? 0 : BALANCE.challenge.lighterHours;
   const members = forEachMember<MemberState>((member) => ({
     cardsDone: 0,
-    trust: BALANCE.trust.start,
-    cardHours: Array.from({ length: BALANCE.cardsPerMember }, () =>
-      wholeBetween(rng, BALANCE.cardHours),
+    trust: factory.challenge === 'quiet' ? BALANCE.challenge.quietTrust : BALANCE.trust.start,
+    cardHours: Array.from(
+      { length: BALANCE.cardsPerMember },
+      () => wholeBetween(rng, BALANCE.cardHours) - lighter,
     ),
     progress: 0,
     debt: 0,
@@ -77,12 +80,20 @@ export function createGame(seed: number): GameState {
   const blocks = MEMBERS.flatMap((member) => createBlocks(rng, member, members[member].cardHours));
   return {
     seed,
+    factory: structuredClone(factory),
     day: 1,
     morningLimit: BALANCE.morningLimit,
     tools: {
-      kanban: [],
-      andon: [],
-      standup: false,
+      kanban: factory.kanban.map((spot) => ({
+        spot,
+        freshness:
+          factory.challenge === 'unread'
+            ? BALANCE.challenge.unreadFreshness
+            : BALANCE.kanban.freshStart,
+        cards: forEachMember(() => null),
+      })),
+      andon: factory.andon.map((spot) => ({ spot })),
+      standup: factory.standup,
       evening: false,
       chat: null,
       progress: false,
@@ -95,3 +106,7 @@ export function createGame(seed: number): GameState {
     rng: rng.state(),
   };
 }
+
+/** その番号の工場を、課題と2週目の出来事を付けて用意する。画面から遊ぶときに使う */
+export const createFactory = (seed: number): GameState =>
+  createGame(seed, factoryOf(createGame(seed)));

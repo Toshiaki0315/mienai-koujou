@@ -9,7 +9,7 @@ import { publicDay } from '../../src/screen/public-day';
 import { boardsAt, poseAt, type DayScript } from '../../src/screen/script';
 import { writeScript } from '../../src/screen/write-script';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { CROWDED, playActions } from './helpers';
+import { CROWDED, playActions, REAL_FACTORIES } from './helpers';
 
 const SPOTS = Object.keys(SPOT) as SpotId[];
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -31,6 +31,7 @@ const GAMES: [string, GameState[]][] = [
     name,
     seeds.map((s) => playActions(s, actions)),
   ]),
+  ['課題と出来事のある工場', REAL_FACTORIES.slice(0, 15)],
 ];
 
 interface Played {
@@ -112,7 +113,12 @@ describe.each(GAMES)('%s', (_, states) => {
     for (const { log, script, state } of days) {
       const view = publicDay(state, log.day);
       const starts = log.ticks.flatMap(({ events }, tick) =>
-        events.flatMap((e) => (e.type === 'help_started' ? [{ ...e, tick }] : [])),
+        events.flatMap((e) =>
+          // 出張中の人とは、離れたまま助け合う。そのときの様子は screen-factory.test.ts で確かめる
+          e.type === 'help_started' && !view.away.some((m) => m === e.helper || m === e.owner)
+            ? [{ ...e, tick }]
+            : [],
+        ),
       );
       const helps = script.helps.filter((h) => h.leaveAt !== null);
       expect(helps.map(({ helper, owner }) => [helper, owner])).toEqual(

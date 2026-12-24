@@ -151,6 +151,29 @@ export const BALANCE = {
   /** ニコニコカレンダー。気づいている困りごとで、1日にこれだけ止まっていれば「しんどい」 */
   mood: { badHours: 4 },
 
+  // 工場の課題と、2週目の出来事
+  challenge: {
+    /** 誰も見ていないかんばんの鮮度 */
+    unreadFreshness: 0.3,
+    /** 悪い知らせを言い出しにくい工場の、はじめの信頼 */
+    quietTrust: 38,
+    /** 課題や出来事のある工場で、カードが短くなる時間。立て直しと対応にかかる分 */
+    lighterHours: 1,
+    /** 解決のめやす。第2週の、見えなかった時間の合計 */
+    hiddenLimit: 20,
+    /** 知らせが鳴りすぎる工場では、第2週にあんどんで手が止まる時間も減らす */
+    andonLimit: 2,
+  },
+  incident: {
+    day: 6,
+    /** 出張の日数 */
+    tripDays: 2,
+    /** 新しい品種が加わってから、自分の詰まりに気づくまでに余計にかかる時間 */
+    noveltyHours: 4,
+    /** 出来事に合わせて場を直しても、S に届く日数 */
+    responseDays: 2,
+  },
+
   // 評価
   rank: { selfRunForA: 0.5, cardsForC: 15 },
 } as const;

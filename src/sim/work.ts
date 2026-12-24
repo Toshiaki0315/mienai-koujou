@@ -1,6 +1,7 @@
 // 手順5と7。助けに行く、困りごとを解く、仕事を進める（SPEC.md 4.3）
 
 import { BALANCE, MEMBERS } from './balance';
+import { isAway, noticeHoursOf } from './factory';
 import { isWrittenOn } from './hidden';
 import { helpOf, knows, openBlockOf, writeCard, type Hour } from './hour';
 import { addTrust } from './trust';
@@ -17,6 +18,9 @@ export function goHelp(hour: Hour): void {
     .sort((a, b) => b.stuckHours - a.stuckHours);
   for (const { id, owner, needs: helper } of known) {
     if (helpOf(state, owner) || helpOf(state, helper)) continue;
+    // 離れている人とは、チャットがあるときだけ、一緒に解ける
+    const isApart = isAway(state, owner) || isAway(state, helper);
+    if (isApart && !state.tools.chat) continue;
     state.helps.push({ blockId: id, owner, helper, hoursLeft: BALANCE.helpHours });
     hour.events.push({ type: 'help_started', blockId: id, owner, helper });
   }
@@ -34,7 +38,7 @@ function solve(hour: Hour, block: Block, by: 'help' | 'alone'): void {
 
 function beStuck(hour: Hour, block: Block, hours: number): void {
   block.stuckHours += hours;
-  if (block.stuckHours >= BALANCE.noticeHours[block.owner]) block.noticed = true;
+  if (block.stuckHours >= noticeHoursOf(hour.state, block.owner)) block.noticed = true;
   if (block.stuckHours >= BALANCE.selfSolveHours) solve(hour, block, 'alone');
 }
 

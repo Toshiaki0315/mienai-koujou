@@ -6,11 +6,14 @@ import type { Activity, GameState, HiddenCause } from '../../src/sim/types';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
 import { assignIssues } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { CROWDED, playActions } from './helpers';
+import { CROWDED, playActions, REAL_FACTORIES } from './helpers';
 
 const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.kanbanOnly, PLAYERS.everything].flatMap(
   (player) => [1, 2, 3, 4, 5].map((seed) => playThrough(player, seed)),
-).concat(Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4, 5].map((seed) => playActions(seed, a))));
+).concat(
+  Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4, 5].map((seed) => playActions(seed, a))),
+  REAL_FACTORIES,
+);
 const DAYS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 /** 見せてはいけないものだけを、でたらめに書き換える */
@@ -70,7 +73,8 @@ describe('昼の画面に渡すもの', () => {
       eager: true,
     });
     // Mood は、本人が貼った顔。実態ではないので、朝の画面に出してよい
-    const harmless = ['DeptId', 'HabitTool', 'MemberId', 'Moment', 'Mood', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
+    // ChallengeId は、遊ぶ前に知らせる課題の名前。2週目の出来事（Incident）は、起きるまで見せないので入れない
+    const harmless = ['ChallengeId', 'DeptId', 'HabitTool', 'MemberId', 'Moment', 'Mood', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない

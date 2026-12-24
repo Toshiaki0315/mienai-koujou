@@ -9,6 +9,7 @@ import {
   isSamePlace,
   lengthOf,
   meetingPlace,
+  outsidePlace,
   route,
   SEAT,
   seatOf,
@@ -144,7 +145,11 @@ class ScriptWriter {
   /** いま立っている場所 */
   private readonly at: Record<MemberId, Place>;
 
+  /** 今日、工場にいる人 */
+  private readonly present: readonly MemberId[];
+
   constructor(private readonly view: PublicDay) {
+    this.present = MEMBERS.filter((m) => !view.away.includes(m));
     this.boards = view.boardsAtStart;
     this.ongoing = view.helpsAtStart;
     this.helps = view.helpsAtStart.map((pair) => this.sceneFromYesterday(pair));
@@ -206,7 +211,7 @@ class ScriptWriter {
     const { meeting, people } = hour;
     const name = TOOL_NAME[meeting!];
     const place = this.view.tools.kanban[0] ?? 'meeting';
-    for (const m of MEMBERS) this.go(m, meetingPlace(place, m), tick, tick + MEETING.gathered);
+    for (const m of this.present) this.go(m, meetingPlace(place, m), tick, tick + MEETING.gathered);
     const span = { from: tick + MEETING.gathered, to: tick + MEETING.speakTo };
     const spoke = find(hour, 'spoke');
     for (const { member, issue, elsewhere } of spoke) {
@@ -216,7 +221,7 @@ class ScriptWriter {
     }
     if (spoke.every((e) => !e.issue && !e.elsewhere))
       this.record(tick, span.from, `${name}は、全員が「順調です」`);
-    for (const m of MEMBERS) {
+    for (const m of this.present) {
       if (leaves(now, m) && !rings(now, m)) continue;
       this.go(m, this.baseOf(m), tick + MEETING.speakTo, tick + MEETING.back);
       if (people[m].stoodUp && !this.isHelping(m) && !leaves(now, m))
@@ -225,7 +230,7 @@ class ScriptWriter {
   }
 
   private holdRetro({ tick }: Now): void {
-    for (const m of MEMBERS) {
+    for (const m of this.present) {
       this.go(m, meetingPlace('meeting', m), tick, tick + RETRO.gathered);
       this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
     }
@@ -233,7 +238,7 @@ class ScriptWriter {
   }
 
   private walkAround({ tick, hour: { people }, walkDone, arrivals }: Now): void {
-    for (const m of MEMBERS) {
+    for (const m of this.present) {
       if (this.isHelping(m)) continue;
       let from = tick;
       if (people[m].stoodUp) {
@@ -251,7 +256,7 @@ class ScriptWriter {
 
   private stayAtDesks(now: Now): void {
     const { tick, hour } = now;
-    MEMBERS.forEach((m, i) => {
+    this.present.forEach((m, i) => {
       const rang = rings(now, m);
       if (leaves(now, m) && !rang) return;
       this.go(m, this.baseOf(m), tick, tick + (rang ? DESK.backToRing : DESK.back));
@@ -311,7 +316,8 @@ class ScriptWriter {
     }
   }
 
-  private startHelps({ tick, kind, departures }: Now): void {
+  private startHelps(now: Now): void {
+    const { tick, kind, departures } = now;
     for (const { helper, owner } of departures) {
       const until = tick + HELP_ARRIVE[kind];
       // あんどんが鳴ったか、チャットに書かれたなら、気づくのはそのあと
@@ -323,6 +329,10 @@ class ScriptWriter {
       const leaveAt = Math.max(until - HELP_TRAVEL, from + HELP_NOTICE / 2);
       const pair = { helper, owner };
       this.ongoing = [...this.ongoing, pair];
+      if (this.isApart(pair)) {
+        this.helpFromAfar(now, pair, Math.max(from, heard));
+        continue;
+      }
       this.go(helper, besideSeatOf(owner, helper), leaveAt, until);
       this.go(owner, seatOf(owner), from, until - 0.04);
       this.cues.push({ type: 'alert', from, to: until, member: helper });
@@ -335,11 +345,29 @@ class ScriptWriter {
     }
   }
 
+  /** どちらかが出張中なら、行き来はせず、それぞれの場所から話す */
+  private helpFromAfar({ tick }: Now, pair: HelpPair, from: number): void {
+    const { helper, owner } = pair;
+    const to = from + HELP_TRAVEL;
+    for (const m of this.present.filter((p) => isInPair(pair, p))) {
+      this.go(m, seatOf(m), from, to);
+      this.cues.push({ type: 'alert', from, to, member: m });
+    }
+    this.highlights.push({ from, to, pair, strength: 0.6 });
+    const solvedAt = this.solvedTime(tick + BALANCE.helpHours - 1);
+    this.helps.push({ ...pair, from, to: Infinity, leaveAt: null, arriveAt: to, solvedAt });
+    const text = this.view.away.includes(helper)
+      ? `${san(helper)}が、出張先から${san(owner)}の相談に乗った`
+      : `${san(helper)}が、出張中の${san(owner)}の相談に乗った`;
+    this.record(tick, from, text, !this.view.operated);
+  }
+
   private finishHelps({ tick, hour }: Now): void {
     for (const { helper, owner } of find(hour, 'solved_together')) {
       const from = this.solvedTime(tick);
       const pair = { helper, owner };
-      this.cues.push({ type: 'solved', from, to: from + SOLVED_HOURS, members: [helper, owner] });
+      const members = [helper, owner].filter((m) => this.present.includes(m));
+      this.cues.push({ type: 'solved', from, to: from + SOLVED_HOURS, members });
       this.highlights.push({
         from: from - FOCUS_IN,
         to: from + SOLVED_HOURS / 2,
@@ -380,8 +408,14 @@ class ScriptWriter {
 
   /** 用事がないときにいる場所。助け合いの最中は相手の席の横 */
   private baseOf(member: MemberId): Place {
-    const helping = this.ongoing.find((h) => h.helper === member);
+    if (this.view.away.includes(member)) return outsidePlace(member);
+    const helping = this.ongoing.find((h) => h.helper === member && !this.isApart(h));
     return helping ? besideSeatOf(helping.owner, member) : seatOf(member);
+  }
+
+  /** どちらかが出張中で、離れているか */
+  private isApart({ helper, owner }: HelpPair): boolean {
+    return this.view.away.some((m) => m === helper || m === owner);
   }
 
   private isHelping(member: MemberId): boolean {

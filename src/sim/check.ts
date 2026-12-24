@@ -1,6 +1,7 @@
 // 近くで確かめる。SPEC.md 4.4
 
 import { BALANCE } from './balance';
+import { isAway } from './factory';
 import { addTrust } from './trust';
 import type { Block, CheckReport, GameState, MemberId, Moment } from './types';
 
@@ -23,6 +24,9 @@ export function checkMember(
   if (today.check) throw new Error('近くで確かめられるのは、1日に1人までです');
   const then = today.ticks[tick]?.members[member];
   if (!then) throw new Error(`その時間はありません: ${tick}`);
+
+  if (isAway({ ...state, day: today.day }, member))
+    throw new Error('出張中の人は、近くで確かめられません');
 
   const { hours, watchedWithinDays, watchedTrust } = BALANCE.check;
   const feelsWatched = state.history.some(

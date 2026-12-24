@@ -1,6 +1,7 @@
 // 1日の進み方。SPEC.md 4.3。手順の番号は仕様と同じ。
 
 import { BALANCE, forEachMember, MEMBERS } from './balance';
+import { isAway, presentMembers, startIncident } from './factory';
 import { hiddenCause, isOnBoard, overloadOf } from './hidden';
 import { chance, helpOf, knows, openBlockOf, type Hour, type Today } from './hour';
 import { holdMeeting, holdRetro } from './meeting';
@@ -28,9 +29,10 @@ function record({ state, rng, passed, events }: Hour): Omit<TickLog, 'workLeft'>
     members: forEachMember((member) => {
       const activity = activityOf(state, member);
       const { stuck, other } = BALANCE.standUpChance;
+      const standsUp = chance(rng, activity === 'stuck' ? stuck : other);
       return {
         activity,
-        stoodUp: chance(rng, activity === 'stuck' ? stuck : other) && isAtDesk,
+        stoodUp: standsUp && isAtDesk && !isAway(state, member),
         passed: passed[member],
         trustLevel: trustLevelOf(state.members[member].trust),
       };
@@ -60,7 +62,8 @@ function closeDay(today: Today): void {
 
   const { kanban, andon, standup, evening, chat, progress } = state.tools;
   const { updateHours, freshUp, freshDown, freshMin, freshMax } = BALANCE.kanban;
-  loseTime(today, 'kanban', updateHours * kanban.length);
+  const present = presentMembers(state);
+  loseTime(today, 'kanban', updateHours * kanban.length, present);
   // 会を開くのは1枚目の前だけ。2枚目からは、会があっても見る習慣がつかない
   kanban.forEach((board, i) => {
     const change = i === 0 && (standup || evening) ? freshUp : freshDown;
@@ -81,7 +84,8 @@ function closeDay(today: Today): void {
 
   const kinds = [standup || evening, kanban.length, andon.length, chat].filter(Boolean).length;
   const { from, hours, moreHours } = BALANCE.duplicate;
-  if (kinds >= from) loseTime(today, 'duplicate', hours + (kinds - from) * moreHours);
+  if (kinds >= from)
+    loseTime(today, 'duplicate', hours + (kinds - from) * moreHours, present);
 }
 
 /** 朝の操作を受けて 1 日ぶん進め、history に DayLog を足す。できない操作なら例外 */
@@ -108,6 +112,7 @@ export function playDay(
   };
   const { day } = before;
   const actions = [morning].flat().filter((a) => a.type !== 'none');
+  startIncident(state);
   applyActions(today, actions);
 
   const ticks = Array.from({ length: BALANCE.ticksPerDay }, (_, tick) => {

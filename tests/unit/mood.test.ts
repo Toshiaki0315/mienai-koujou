@@ -87,9 +87,9 @@ describe('朝に見せるカレンダー', () => {
     const shown: number[][] = [];
     const weeks: number[] = [];
     for (let day = 1; day <= 10; day++) {
-      const { moodWeek, moods } = publicMorning(state);
-      weeks.push(moodWeek);
-      shown.push(moods.map((m) => m.day));
+      const { moods } = publicMorning(state);
+      weeks.push(moods.week);
+      shown.push(moods.days.map((m) => m.day));
       state = playDays(state, 1);
     }
     expect(shown).toEqual([
@@ -101,7 +101,10 @@ describe('朝に見せるカレンダー', () => {
 
   test('渡すのは、本人が貼ったままの顔。止まっていた日でも、そのことは添えない', () => {
     const state = stuckDay(1, GUARDED);
-    expect(publicMorning(state).moods).toEqual([{ day: 1, faces: lastDay(state).moods }]);
+    expect(publicMorning(state).moods).toEqual({
+      week: 1,
+      days: [{ day: 1, faces: lastDay(state).moods }],
+    });
     expect(Object.keys(lastDay(state).moods)).toEqual([...MEMBERS]);
   });
 });

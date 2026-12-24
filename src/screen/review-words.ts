@@ -1,9 +1,21 @@
 // 答え合わせと結果に出すことば（SPEC.md 5章、7.6、7.7）。
 // 誰かを責めないように、主語はできるだけ、人ではなく場や情報にする。
 
-import type { Activity, GameResult, Moment, OverheadKind } from '../sim/types';
+import type { Activity, ChallengeId, GameResult, MemberId, Moment, OverheadKind } from '../sim/types';
 import { BALANCE, MEMBERS } from '../sim/balance';
-import { planAt, type Burndown, type Cause, type Gap, type Reason, type Trouble, type Week } from './review';
+import {
+  goalsOf,
+  longestHidden,
+  planAt,
+  type Burndown,
+  type Cause,
+  type Gap,
+  type Goal,
+  type Reason,
+  type Trouble,
+  type Week,
+  type WeekReview,
+} from './review';
 import { CLOCK_HOURS, hourLabel, san, weekdayOf, weekOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
@@ -126,6 +138,46 @@ export function lastTimeSentence({ left, cardsDone }: Burndown, last: Burndown):
   return `前回より、${Math.abs(more)}時間ぶん${more > 0 ? '多く' : '少なく'}なりました`;
 }
 
+/** 見立ての答え。guess は選んだ人。選んでいなければ null */
+export function guessSentence(review: WeekReview, guess: MemberId | null): string {
+  const longest = longestHidden(review);
+  if (!longest.length) return '今週は、困りごとがすべて、解ける人に見えていました';
+  const most = hoursLabel(review.hiddenOf[longest[0]!]);
+  // 6人が並んだら、名前を並べても手がかりにならない
+  if (longest.length === MEMBERS.length)
+    return `${guess ? '誰を選んでも当たりです。' : ''}${longest.length}人の困りごとが、どれも${most}見えていませんでした`;
+  const names = longest.map(san).join('、');
+  const each = longest.length > 1 ? `どれも${most}` : most;
+  if (!guess) return `いちばん長く見えていなかったのは、${names}の困りごとで、${each}でした`;
+  if (longest.includes(guess))
+    return `当たりです。${san(guess)}の困りごとは、${most}見えていませんでした`;
+  const mine = review.hiddenOf[guess];
+  const seen = mine ? `${hoursLabel(mine)}見えていませんでした` : 'すべて見えていました';
+  return `${san(guess)}の困りごとは、${seen}。いちばん長かったのは、${names}の${most}です`;
+}
+
+const GOAL_LABEL: Readonly<Record<Goal['kind'], string>> = {
+  hidden: '見えなかった時間',
+  andon: 'あんどんで手が止まった時間',
+};
+
+const isSolved = (goals: readonly Goal[]) => goals.every((g) => g.met);
+
+/** 課題が、第2週までに解決したか */
+export const solvedChallenge = (second: WeekReview, challenge: ChallengeId): boolean =>
+  isSolved(goalsOf(second, challenge));
+
+/** 課題の、いまの様子。解決したかは、第2週で決まる */
+export function challengeSentence(review: WeekReview, challenge: ChallengeId): string {
+  const goals = goalsOf(review, challenge);
+  const measured = goals
+    .map((g) => `${GOAL_LABEL[g.kind]}は${hoursLabel(g.hours)}（めやすは${g.limit}時間以下）`)
+    .join('、');
+  if (review.week === 2)
+    return `第2週の${measured}。${isSolved(goals) ? '課題は、解決しました' : '課題は、まだ残っています'}`;
+  return `第1週の${measured}。${isSolved(goals) ? 'この調子を、第2週も続けられれば解決です' : '第2週に、めやすまで減らせれば解決です'}`;
+}
+
 export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {
   help: '助け合いで解けた',
   alone: '自力で解けた',
@@ -133,7 +185,7 @@ export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {
 };
 
 export const RANK_SENTENCE: Readonly<Record<GameResult['rank'], string>> = {
-  S: '稼働開始に間に合いました。第2週は、場に手を加えなくても、チームで進んでいました。',
+  S: '稼働開始に間に合いました。第2週は、ほとんど手を加えなくても、チームで進んでいました。',
   A: '稼働開始に間に合いました。見守った日にも、助け合いが続いていました。',
   B: '稼働開始に間に合いました。',
   C: '稼働開始まで、あと少しでした。',

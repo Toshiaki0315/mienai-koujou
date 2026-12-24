@@ -1,8 +1,9 @@
 // 答え合わせの画面（SPEC.md 7.6）。1週間を描いてから、2つの時間を並べ、問いかけて終わる
 
 import { BALANCE, MEMBERS } from '../sim/balance';
-import type { MemberId } from '../sim/types';
+import type { ChallengeId, MemberId } from '../sim/types';
 import { barList, type BarRow } from './bars';
+import { CHALLENGE } from './briefing';
 import { burndownChart } from './burndown';
 import { setWho } from './colors';
 import { button, el, primaryButton, setText } from './dom';
@@ -24,8 +25,10 @@ import {
 import {
   ACTIVITY_LABEL,
   CAUSE_LABEL,
+  challengeSentence,
   END_LABEL,
   gapSentence,
+  guessSentence,
   hoursLabel,
   OVERHEAD_LABEL,
   reasonSentence,
@@ -35,9 +38,17 @@ import { MEMBER_NAME, san, TOOL_NAME, weekdayOf } from './words';
 
 const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 
+/** 答え合わせに添えるもの */
+export interface ReviewContext {
+  challenge: ChallengeId;
+  /** 金曜の夕方に選んだ見立て。選んでいなければ null */
+  guess: MemberId | null;
+}
+
 /** before は先週の答え合わせ。1週目なら null。last は、前回同じ工場を遊んだときの残りの仕事 */
 export function reviewScreen(
   review: WeekReview,
+  { challenge, guess }: ReviewContext,
   before: WeekReview | null,
   last: Burndown | null,
   nextLabel: string,
@@ -58,6 +69,7 @@ export function reviewScreen(
 
   const next = primaryButton(nextLabel, onNext);
   after.append(
+    findings(review, challenge, guess),
     burndownChart(review.burndown, last),
     totals(review, before),
     troubleList(review.troubles, week),
@@ -112,6 +124,28 @@ export function reviewScreen(
   };
   requestAnimationFrame(frame);
   return root;
+}
+
+/** 見立ての答えと、工場の課題の様子 */
+function findings(
+  review: WeekReview,
+  challenge: ChallengeId,
+  guess: MemberId | null,
+): HTMLElement {
+  const node = el('section', 'findings');
+  const row = (label: string, title: string, text: string) => {
+    const item = el('div');
+    const words = el('p');
+    if (title) words.append(el('b', '', title));
+    words.append(text);
+    item.append(el('h2', '', label), words);
+    return item;
+  };
+  node.append(
+    row('見立て', '', guessSentence(review, guess)),
+    row('工場の課題', CHALLENGE[challenge].title, challengeSentence(review, challenge)),
+  );
+  return node;
 }
 
 const keyOf = (member: MemberId, { from }: Span) => `${member}-${from}`;

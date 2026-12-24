@@ -75,6 +75,9 @@ export const seatOf = (member: MemberId): Place => [
   SEAT[member],
 ];
 
+/** 出張中の人は、床の外にいる。入口の向こう側 */
+export const outsidePlace = (member: MemberId): Place => [{ x: -3, y: laneY(member) }];
+
 /** 助けに行った人が立つ、相手の席の横 */
 export function besideSeatOf(owner: MemberId, helper: MemberId): Place {
   const x = SEAT[owner].x + 0.93;

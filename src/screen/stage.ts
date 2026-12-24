@@ -29,7 +29,8 @@ export class Stage {
   readonly root = el('div', 'stage');
   /** 床と、その上に重ねるもの。見せ場では、まとめて寄る */
   private readonly view = el('div', 'view');
-  private readonly labels = nameLabels();
+  private readonly seatNames = forEachMember((m) => el('span', 'seat', MEMBER_NAME[m]));
+  private readonly labels = nameLabels(this.seatNames);
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly bubbles = el('div', 'bubbles');
   private readonly spots = el('div', 'spots');
@@ -87,6 +88,15 @@ export class Stage {
   /** 人を押せるようにするか */
   allowPeople(allowed: boolean): void {
     this.people.hidden = !allowed;
+  }
+
+  /** 出張中の人を、席の名前で示す。いない人は押せない */
+  showAway(away: readonly MemberId[]): void {
+    for (const m of MEMBERS) {
+      const isAway = away.includes(m);
+      this.personButtons[m].hidden = isAway;
+      this.seatNames[m].textContent = isAway ? `${MEMBER_NAME[m]}（出張中）` : MEMBER_NAME[m];
+    }
   }
 
   /** 場を置く場所のボタンを出す。選べない場所には出さない */
@@ -195,19 +205,19 @@ function place(node: HTMLElement, { x, y }: Point): void {
   node.style.top = `${((y + 0.5) / ROWS) * 100}%`;
 }
 
-function nameLabels(): HTMLElement {
+function nameLabels(seatNames: Readonly<Record<MemberId, HTMLElement>>): HTMLElement {
   const layer = el('div', 'labels');
-  const add = (point: Point, text: string, kind: string) => {
-    const label = el('span', kind, text);
+  const put = (label: HTMLElement, point: Point) => {
     place(label, point);
     layer.append(label);
   };
+  const add = (point: Point, text: string, kind: string) => put(el('span', kind, text), point);
   for (const [spot, { x, y }] of Object.entries(SPOT))
     add({ x, y: y > 5 ? y + 0.68 : y - 0.67 }, SPOT_NAME[spot as SpotId], 'spot');
   for (const [dept, point] of Object.entries(DEPT_LABEL))
     add(point, DEPT_NAME[dept as DeptId], 'dept');
   // 上の列では机が人の後ろにあるので、名前はその上に出す
   for (const m of MEMBERS)
-    add({ x: SEAT[m].x, y: SEAT[m].y > 5 ? 9.2 : 0.12 }, MEMBER_NAME[m], 'seat');
+    put(seatNames[m], { x: SEAT[m].x, y: SEAT[m].y > 5 ? 9.2 : 0.12 });
   return layer;
 }

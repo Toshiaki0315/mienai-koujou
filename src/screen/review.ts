@@ -5,6 +5,7 @@ import { wasOpenAt } from '../sim';
 import { BALANCE, forEachMember, MEMBERS, recordOf } from '../sim/balance';
 import type {
   Activity,
+  ChallengeId,
   DayLog,
   GameState,
   HiddenBlock,
@@ -95,6 +96,8 @@ export interface WeekReview {
   gaps: Gap[];
   troubles: Trouble[];
   hidden: Record<Cause, number>;
+  /** 誰の困りごとが、どれだけ見えていなかったか */
+  hiddenOf: Record<MemberId, number>;
   /** 全員の合計時間 */
   overhead: Record<OverheadKind, number>;
 }
@@ -243,8 +246,40 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
       (a, b) => a.since.day - b.since.day || a.since.tick - b.since.tick,
     ),
     hidden: recordOf(CAUSES, hiddenHours),
+    hiddenOf: forEachMember((m) =>
+      sum(hours.map(({ tick }) => tick.hidden.filter((h) => h.owner === m).length)),
+    ),
     overhead: recordOf(OVERHEADS, overheadHours),
   };
+}
+
+// ---- 工場の課題と、見立て ----
+
+/** 課題が解決したかのものさし1つ */
+export interface Goal {
+  kind: 'hidden' | 'andon';
+  hours: number;
+  limit: number;
+  met: boolean;
+}
+
+/** その週の様子を、解決のめやすと比べる。解決したかを決めるのは第2週（SPEC.md 4.8） */
+export function goalsOf({ hidden, overhead }: WeekReview, challenge: ChallengeId): Goal[] {
+  const { hiddenLimit, andonLimit } = BALANCE.challenge;
+  const goal = (kind: Goal['kind'], hours: number, limit: number): Goal => ({
+    kind,
+    hours,
+    limit,
+    met: hours <= limit,
+  });
+  const goals = [goal('hidden', totalOf(hidden), hiddenLimit)];
+  return challenge === 'noisy' ? [...goals, goal('andon', overhead.andon, andonLimit)] : goals;
+}
+
+/** いちばん長く見えていなかった困りごとの持ち主。同じ長さなら何人でも。すべて見えていれば空 */
+export function longestHidden({ hiddenOf }: WeekReview): MemberId[] {
+  const most = Math.max(...MEMBERS.map((m) => hiddenOf[m]));
+  return most > 0 ? MEMBERS.filter((m) => hiddenOf[m] === most) : [];
 }
 
 // ---- 描く時計 ----

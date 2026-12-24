@@ -3,13 +3,16 @@
 
 import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
 import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
+import { announceIncident, situationNotes } from './briefing';
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
 import { button, el, primaryButton, setText } from './dom';
 import { moodCalendar } from './mood-calendar';
 import { footprintsOf, withFades, type BoardView } from './evening';
+import { eveningNote, isGuessDay } from './evening-note';
+import { guessPanel } from './guess';
 import { cameraAt } from './camera';
-import { besideSeatOf, SEAT, standingPoint } from './layout';
+import { besideSeatOf, outsidePlace, SEAT, standingPoint } from './layout';
 import {
   actionAt,
   actionWithoutSpot,
@@ -25,6 +28,7 @@ import {
   toolsAfter,
   type PublicDay,
   type PublicMorning,
+  type PublicSituation,
   type PublicTools,
 } from './public-day';
 import {
@@ -101,6 +105,8 @@ export class GameScreen {
   private readonly remaining = el('span', 'remaining');
   private readonly controls = el('div', 'controls');
   private readonly tools = el('div');
+  /** 工場の課題と、2週目の出来事 */
+  private readonly situation = el('div', 'situation-notes');
   private readonly cards = el('div', 'cards');
   private readonly records = el('ol', 'records');
   private readonly recordSection = section('今日の記録', this.records);
@@ -129,7 +135,7 @@ export class GameScreen {
     header.append(el('h1', '', '見えない工場'), this.days, clock);
     this.records.setAttribute('aria-live', 'polite');
     const side = el('aside', 'side');
-    side.append(this.tools, this.cards, this.recordSection);
+    side.append(this.tools, this.situation, this.cards, this.recordSection);
     this.root.append(header, this.stage.root, this.controls, side);
     requestAnimationFrame(this.frame);
   }
@@ -142,10 +148,13 @@ export class GameScreen {
     this.stage.allowPeople(false);
     this.stage.describe('朝の工場の床。場を置く場所を選べます');
     this.showDate(view.day);
+    this.showSituation(view);
     this.showRecords([]);
     this.recordSection.hidden = true;
     this.updateMorning();
     this.focusStart();
+    if (view.incident && view.day === BALANCE.incident.day)
+      announceIncident(this.root, view.incident, () => this.focusStart());
   }
 
   /** 1日を始めるボタンに戻す。操作を選び終えたら、すぐ始められるようにする */
@@ -215,7 +224,7 @@ export class GameScreen {
       ...(placing ? [stopPicking] : []),
       ...(hint ? [el('p', 'hint', hint)] : []),
       ...(actions.length ? [this.planList(phase)] : []),
-      moodCalendar(view),
+      moodCalendar(view.moods, view.day),
     );
     this.render();
   }
@@ -254,6 +263,7 @@ export class GameScreen {
     this.stage.allowPeople(true);
     this.stage.describe(`昼の工場の床。${MEMBERS.length}人の動きが見えます`);
     this.showDate(view.day);
+    this.showSituation(view);
     this.showTools(view.tools);
     this.recordSection.hidden = false;
     this.showRecords([]);
@@ -330,7 +340,12 @@ export class GameScreen {
 
   // ---- 夕方 ----
 
-  showEvening(view: PublicDay, nextLabel: string, onNext: () => void): void {
+  /** 金曜の夕方だけ、見立てを聞く。選ばなければ、onNext に null を渡す */
+  showEvening(
+    view: PublicDay,
+    nextLabel: string,
+    onNext: (guess: MemberId | null) => void,
+  ): void {
     this.phase = { name: 'evening', view, script: writeScript(view, this.checkedAt) };
     this.root.dataset.phase = 'evening';
     this.stage.allowPeople(false);
@@ -342,13 +357,23 @@ export class GameScreen {
     });
     this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
     this.showTools(view.tools);
-    const next = primaryButton(nextLabel, onNext);
+    let guess: MemberId | null = null;
+    const next = primaryButton(nextLabel, () => onNext(guess));
+    const { count, text } = eveningNote(view);
+    const note = el('p', 'evening-note');
+    note.append(el('b', '', `今日の助け合い　${count}件`), text);
+    const isFriday = isGuessDay(view.day);
+    const panel = guessPanel((member) => (guess = member));
     this.controls.replaceChildren(
+      ...(isFriday ? [panel] : []),
       next,
+      note,
       el('p', 'hint', '足あと1つが、その場所の前を1回通ったしるしです'),
+      ...(isFriday ? [moodCalendar(view.moods, view.day)] : []),
     );
     this.render();
-    next.focus();
+    // 見立てを読み飛ばして進まないように、金曜は選ぶところから始める
+    (isFriday ? panel.querySelector('button')! : next).focus({ preventScroll: true });
   }
 
   // ---- 共通 ----
@@ -362,6 +387,11 @@ export class GameScreen {
       }),
     );
     setText(this.remaining, `今日を入れて、あと${BALANCE.days - day + 1}日`);
+  }
+
+  private showSituation(view: PublicSituation): void {
+    this.situation.replaceChildren(...situationNotes(view));
+    this.stage.showAway(view.away);
   }
 
   private showTools(tools: PublicTools): void {
@@ -436,10 +466,12 @@ export class GameScreen {
   }
 }
 
-/** 朝は自分の席から始まる。前の日から助け合いが続いていれば、相手の席の横 */
-const morningPoses = ({ helps }: PublicMorning): Record<MemberId, Pose> =>
+/** 朝は自分の席から始まる。前の日から助け合いが続いていれば、相手の席の横。出張中なら、床の外 */
+const morningPoses = ({ helps, away }: PublicMorning): Record<MemberId, Pose> =>
   forEachMember((member) => {
-    const help = helps.find((h) => h.helper === member);
-    const point = help ? standingPoint(besideSeatOf(help.owner, member)) : SEAT[member];
+    const isAway = (m: MemberId) => away.includes(m);
+    const help = helps.find((h) => h.helper === member && !isAway(h.owner));
+    const place = isAway(member) ? outsidePlace(member) : help && besideSeatOf(help.owner, member);
+    const point = place ? standingPoint(place) : SEAT[member];
     return { point, moving: false, facing: 0 };
   });

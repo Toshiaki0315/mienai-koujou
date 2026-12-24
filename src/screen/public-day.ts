@@ -6,7 +6,9 @@
 import { BALANCE, forEachMember, isSpotTool, MEMBERS } from '../sim/balance';
 import type {
   BoardCard,
+  ChallengeId,
   DayLog,
+  Factory,
   GameState,
   MemberId,
   Moment,
@@ -80,6 +82,27 @@ export interface PublicTools {
   retro: boolean;
 }
 
+/** 2週目の出来事。人が代わりにどこを通るようになったかは、昼を見て気づいてもらう */
+export type PublicIncident =
+  | { type: 'detour'; spot: SpotId }
+  | { type: 'trip'; member: MemberId; until: number }
+  | { type: 'novelty' };
+
+/** その日の、工場の事情 */
+export interface PublicSituation {
+  challenge: ChallengeId;
+  /** 起きる日の朝までは null */
+  incident: PublicIncident | null;
+  /** 出張していて、今日はいない人 */
+  away: readonly MemberId[];
+}
+
+/** ニコニコカレンダー1週間ぶん。null は、貼っていない */
+export interface PublicMoods {
+  week: number;
+  days: readonly { day: number; faces: Readonly<Record<MemberId, Mood | null>> }[];
+}
+
 const NO_TOOLS: PublicTools = {
   kanban: [],
   andon: [],
@@ -91,7 +114,7 @@ const NO_TOOLS: PublicTools = {
 };
 
 /** 朝、操作を選ぶときに見えているもの */
-export interface PublicMorning {
+export interface PublicMorning extends PublicSituation {
   day: number;
   /** 今朝できる操作の数 */
   limit: number;
@@ -99,13 +122,14 @@ export interface PublicMorning {
   boards: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
   helps: readonly HelpPair[];
-  /** ニコニコカレンダーで見せる週。前の日がある週なので、月曜の朝は先週になる */
-  moodWeek: number;
-  /** その週の、前の日までに各自が貼った顔。実態と違っていても、そのことは示さない */
-  moods: readonly { day: number; faces: Readonly<Record<MemberId, Mood>> }[];
+  /**
+   * 前の日までに各自が貼った顔。前の日がある週を見せるので、月曜の朝は先週の分になる。
+   * 実態と違っていても、そのことは示さない
+   */
+  moods: PublicMoods;
 }
 
-export interface PublicDay {
+export interface PublicDay extends PublicSituation {
   day: number;
   /** 朝の操作。した順 */
   actions: readonly MorningAction[];
@@ -119,7 +143,24 @@ export interface PublicDay {
   /** 前の日から続いている助け合い */
   helpsAtStart: readonly HelpPair[];
   hours: PublicHour[];
+  /** 前の日までに、助け合いで解けた組。日ごとに分ける */
+  solvedBefore: readonly SolvedDay[];
+  /** その週の、この日の夕方までに各自が貼った顔。夕方に見せる */
+  moods: PublicMoods;
 }
+
+/** その日に、助け合いで解けた組 */
+export interface SolvedDay {
+  pairs: readonly HelpPair[];
+  /** 朝に何かをした日か、近くで確かめた日 */
+  operated: boolean;
+}
+
+export const solvedIn = (hours: readonly PublicHour[]): HelpPair[] =>
+  hours
+    .flatMap((h) => h.events)
+    .filter((e) => e.type === 'solved_together')
+    .map(({ helper, owner }) => ({ helper, owner }));
 
 const emptyBoard = (): PublicBoard => forEachMember(() => null);
 
@@ -187,11 +228,12 @@ function publicEvents(
   meeting: MeetingId | null,
   blocks: GameState['blocks'],
   issues: ReadonlyMap<string, Issue>,
+  away: readonly MemberId[],
 ): PublicEvent[] {
   const result: PublicEvent[] = [];
   if (meeting) {
     const type = meeting === 'standup' ? 'said_at_standup' : 'said_at_evening';
-    for (const member of MEMBERS) {
+    for (const member of MEMBERS.filter((m) => !away.includes(m))) {
       const said = events.find((e) => e.type === type && e.owner === member);
       const issue = said && 'blockId' in said ? issues.get(said.blockId!)! : null;
       const elsewhere = events.some((e) => e.type === 'said_elsewhere' && e.owner === member);
@@ -228,12 +270,40 @@ function publicEvents(
   return result;
 }
 
+/** その日の朝に知らせてよい、工場の事情 */
+function situationOn({ challenge, incident }: Factory, day: number): PublicSituation {
+  if (!incident || day < BALANCE.incident.day) return { challenge, incident: null, away: [] };
+  if (incident.type === 'detour')
+    return { challenge, incident: { type: 'detour', spot: incident.from }, away: [] };
+  if (incident.type === 'novelty') return { challenge, incident: { type: 'novelty' }, away: [] };
+  const { member, until } = incident;
+  return {
+    challenge,
+    incident: { type: 'trip', member, until },
+    away: day <= until ? [member] : [],
+  };
+}
+
+/** day の日の夕方までに貼った、その週の顔 */
+function moodsUntil(history: GameState['history'], day: number): PublicMoods {
+  const week = weekOf(day);
+  return {
+    week,
+    days: history
+      .filter((log) => weekOf(log.day) === week && log.day <= day)
+      .map((log) => ({ day: log.day, faces: log.moods })),
+  };
+}
+
 /** 記録を1日目から順にたどり、日ごとに見せてよい形にする */
-function* replay({ history, blocks, morningLimit }: GameState): Generator<PublicDay, PublicMorning> {
+function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
+  const { history, blocks, morningLimit, factory } = state;
   const issues = assignIssues(blocks);
-  let tools = NO_TOOLS;
-  let boards: readonly PlacedBoard[] = [];
+  const { kanban, andon, standup } = factory;
+  let tools: PublicTools = { ...NO_TOOLS, kanban, andon, standup };
+  let boards: readonly PlacedBoard[] = kanban.map((spot) => ({ spot, cards: emptyBoard() }));
   let helps: readonly HelpPair[] = [];
+  const solvedBefore: SolvedDay[] = [];
 
   const hoursOf = (log: DayLog) =>
     log.ticks.map(
@@ -250,6 +320,7 @@ function* replay({ history, blocks, morningLimit }: GameState): Generator<Public
           meetingAt(tools, tick),
           blocks,
           issues,
+          situationOn(factory, log.day).away,
         ),
       }),
     );
@@ -258,16 +329,21 @@ function* replay({ history, blocks, morningLimit }: GameState): Generator<Public
     tools = log.actions.reduce(toolsAfter, tools);
     boards = log.actions.reduce(boardsAfter, boards);
     const hours = hoursOf(log);
+    const operated = log.actions.length > 0 || log.check !== null;
     yield {
+      ...situationOn(factory, log.day),
       day: log.day,
       actions: log.actions,
       check: log.check,
-      operated: log.actions.length > 0 || log.check !== null,
+      operated,
       tools,
       boardsAtStart: boards,
       helpsAtStart: helps,
       hours,
+      solvedBefore: [...solvedBefore],
+      moods: moodsUntil(history, log.day),
     };
+    solvedBefore.push({ pairs: solvedIn(hours), operated });
     for (const e of hours.flatMap((h) => h.events)) {
       if (e.type === 'wrote') boards = boardsWith(boards, e);
       if (e.type === 'went_to_help') helps = [...helps, { helper: e.helper, owner: e.owner }];
@@ -277,11 +353,9 @@ function* replay({ history, blocks, morningLimit }: GameState): Generator<Public
     tools = { ...tools, retro: false };
   }
   const day = history.length + 1;
-  const moodWeek = weekOf(Math.max(1, day - 1));
-  const moods = history
-    .filter((log) => weekOf(log.day) === moodWeek)
-    .map((log) => ({ day: log.day, faces: log.moods }));
-  return { day, limit: morningLimit, tools, boards, helps, moodWeek, moods };
+  const moods = moodsUntil(history, Math.max(1, day - 1));
+  const situation = situationOn(factory, day);
+  return { ...situation, day, limit: morningLimit, tools, boards, helps, moods };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

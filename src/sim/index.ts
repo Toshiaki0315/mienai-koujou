@@ -2,6 +2,6 @@
 // どの関数も渡された state を書き換えず、新しい state を返す。
 
 export { checkMember, wasOpenAt } from './check';
-export { createGame } from './create';
+export { createFactory, createGame } from './create';
 export { playDay } from './day';
 export { getResult } from './result';

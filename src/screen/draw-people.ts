@@ -99,12 +99,15 @@ export function gestureOf(
     if (cue.type === 'alert' && cue.member === member && since < 0.08)
       return { hop: Math.sin((since / 0.08) * Math.PI) * 0.24, hand: null };
     if (cue.type === 'solved' && cue.members.includes(member) && since < 0.24) {
-      const other = cue.members.find((m) => m !== member)!;
+      const hop = Math.abs(Math.sin((since / 0.24) * Math.PI * 2)) * 0.2;
+      // 相手が出張先にいるときは、手を合わせない
+      const other = cue.members.find((m) => m !== member);
+      if (!other) return { hop, hand: null };
       const gap = poses[other].point.x - poses[member].point.x;
       // すっと上げて、少しのあいだ合わせたままにする
       const raised = Math.min(1, since / 0.04, (0.24 - since) / 0.05);
       return {
-        hop: Math.abs(Math.sin((since / 0.24) * Math.PI * 2)) * 0.2,
+        hop,
         hand: { toward: gap > 0 ? 1 : -1, length: (raised * Math.abs(gap)) / 2 / size },
       };
     }
@@ -231,7 +234,7 @@ export function drawMark(
   const members = cue.type === 'solved' ? cue.members : [cue.member];
   // 「！」は、着いたときに相手の顔に重ならないようにする
   const others = cue.type === 'solved' ? members : MEMBERS;
-  if (cue.type === 'solved') drawClap(ctx, members, poses, time - cue.from, size);
+  if (cue.type === 'solved' && members.length > 1) drawClap(ctx, members, poses, time - cue.from, size);
   for (const member of members) {
     const { point } = poses[member];
     // 2人の印が重ならないように、横に出すときは外側へ出す

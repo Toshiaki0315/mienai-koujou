@@ -1,6 +1,7 @@
 // 1日と1時間を進めるあいだに使うものと、どの手順でも使う小さな決まり（SPEC.md 4.3）
 
 import { BALANCE, OWN_SPOT } from './balance';
+import { isAway } from './factory';
 import { isOnBoard, isWrittenOn } from './hidden';
 import type { Ledger } from './overhead';
 import type { Rng } from './rng';
@@ -63,7 +64,8 @@ export function learn(state: GameState, member: MemberId, block: Block): void {
 }
 
 export const isAt = (hour: Hour, member: MemberId, spot: SpotId) =>
-  OWN_SPOT[member] === spot || hour.passed[member].includes(spot);
+  !isAway(hour.state, member) &&
+  (OWN_SPOT[member] === spot || hour.passed[member].includes(spot));
 
 /** 自分の札を書く。block を渡せば「止まり」、null なら「順調」 */
 export function writeCard(hour: Hour, board: Board, member: MemberId, block: Block | null): void {

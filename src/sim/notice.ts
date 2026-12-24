@@ -1,6 +1,7 @@
 // 手順3と4。あんどんを鳴らす、チャットに書く（SPEC.md 4.3、4.5）
 
 import { BALANCE, MEMBERS } from './balance';
+import { isAway } from './factory';
 import { chance, helpOf, isAt, learn, noticedBlockOf, speakUp, type Hour } from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
@@ -23,7 +24,11 @@ function notify(
   const { noticeChance } = BALANCE;
   const probability = attention * noticeChance[Math.min(sources, noticeChance.length) - 1]!;
   const listeners = MEMBERS.filter(
-    (m) => m !== block.owner && (probability >= 1 || chance(rng, probability)),
+    (m) =>
+      m !== block.owner &&
+      // あんどんの音は、出張先までは届かない。チャットなら、どこでも読める
+      (kind === 'chat' || !isAway(state, m)) &&
+      (probability >= 1 || chance(rng, probability)),
   );
   for (const m of [block.owner, ...listeners]) learn(state, m, block);
   block.overload = listeners.includes(block.needs) ? null : 'ignored';

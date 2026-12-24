@@ -1,15 +1,16 @@
 // 手順1。全員で集まる場。朝会、夕会、ふりかえり（SPEC.md 4.3、4.6）
 
-import { BALANCE, MEMBERS, OWN_SPOT } from './balance';
+import { BALANCE, OWN_SPOT } from './balance';
+import { presentMembers } from './factory';
 import { isOnBoard } from './hidden';
 import { chance, learn, leavesToOther, openBlockOf, sayOk, speakUp, writeCard, type Hour } from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
 import type { Block, GameState, MemberId, SpotId } from './types';
 
-/** 全員がその場で知る */
+/** 集まった全員が、その場で知る */
 function everyoneLearns(hour: Hour, block: Block): void {
-  for (const m of MEMBERS) learn(hour.state, m, block);
+  for (const m of presentMembers(hour.state)) learn(hour.state, m, block);
   hour.toldToday.add(block.id);
 }
 
@@ -24,9 +25,10 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   const { state, rng } = hour;
   const [board] = state.tools.kanban;
   const spot = board?.spot ?? 'meeting';
+  const present = presentMembers(state);
   let issues = 0;
 
-  for (const member of MEMBERS) {
+  for (const member of present) {
     const block = openBlockOf(state, member);
     if (block) block.noticed = true;
     // このボードには載っていないので、集まった人には中身が伝わらない
@@ -58,8 +60,8 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   }
 
   const { baseHours, hoursPerIssue, maxHours, gatherHours } = BALANCE.standup;
-  loseTime(hour, kind, Math.min(maxHours, baseHours + issues * hoursPerIssue));
-  const fromAfar = MEMBERS.filter(
+  loseTime(hour, kind, Math.min(maxHours, baseHours + issues * hoursPerIssue), present);
+  const fromAfar = present.filter(
     (m) => OWN_SPOT[m] !== spot && !state.members[m].habits.includes(spot),
   );
   loseTime(hour, 'gather', gatherHours, fromAfar);
@@ -69,8 +71,9 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
 export function holdRetro(hour: Hour): void {
   const { state } = hour;
   const { hours, trust, moreActions } = BALANCE.retro;
-  loseTime(hour, 'retro', hours);
-  for (const m of MEMBERS) addTrust(state.members[m], trust);
+  const present = presentMembers(state);
+  loseTime(hour, 'retro', hours, present);
+  for (const m of present) addTrust(state.members[m], trust);
   state.morningLimit += moreActions;
   hour.events.push({ type: 'retro_held' });
 }
