@@ -14,6 +14,8 @@
   --seen: #2f8f63;
   --unseen: #22302f;
   --overhead: #8a7350;
+  /* 前回同じ工場を遊んだときの線。今回の線より後ろに見えるように、薄くする */
+  --last-time: #838d87;
   font-family: system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -956,6 +958,18 @@ i.done {
   border-radius: 0;
 }
 
+/* 前回の数字が入っても、週の帯の凡例のように5つめで間をあけない */
+.readout li:nth-child(5) {
+  margin-left: 0;
+}
+
+.readout i.last {
+  width: 1.5rem;
+  height: 7px;
+  border-radius: 0;
+  background: var(--last-time);
+}
+
 .readout i.plan {
   width: 1.5rem;
   height: 0;
@@ -997,6 +1011,12 @@ i.done {
   stroke: var(--ink-soft);
   stroke-width: 2;
   stroke-dasharray: 6 5;
+}
+
+.lines .last {
+  stroke: var(--last-time);
+  stroke-width: 7;
+  stroke-linejoin: round;
 }
 
 .lines .left {

@@ -26,6 +26,7 @@ import {
   CAUSE_LABEL,
   gapSentence,
   hoursLabel,
+  lastTimeSentence,
   OVERHEAD_LABEL,
   paceSentence,
   QUESTION,
@@ -255,6 +256,36 @@ describe('残りの仕事', () => {
     expect(say(0.2, 10)).toBe('金曜の夕方に、1時間ぶんの仕事が残りました');
     expect(say(0, 10)).toBe('仕事は、すべて終わりました');
     expect([0, 0.2, 8.4].map(workLabel)).toEqual(['0時間ぶん', '1時間ぶん', '8時間ぶん']);
+  });
+
+  test('前回と比べたことばと、残りの数字が食い違わない', () => {
+    const { days, daysPerWeek, ticksPerDay } = BALANCE;
+    /** 第1週の金曜に friday、最後に end だけ残る進み方 */
+    const run = (friday: number, end: number, played: number = days): Burndown => {
+      const left = Array.from({ length: days * ticksPerDay + 1 }, (_, h) => (h < WEEK_HOURS ? 260 : h < 80 ? friday : end));
+      return { total: 260, left: left.slice(0, played * ticksPerDay + 1), hidden: [], cardsDone: Array(played).fill(0) };
+    };
+    const inWeek1 = (now: number, then: number) => lastTimeSentence(run(now, 0, daysPerWeek), run(then, 0));
+    expect(inWeek1(110, 122)).toBe('前回の同じころより、12時間ぶん先に進んでいました');
+    expect(inWeek1(122, 119.6)).toBe('前回の同じころより、2時間ぶん遅れていました');
+    expect(inWeek1(120, 121)).toBe('前回の同じころと、ほぼ同じ進み方でした');
+    const atEnd = (now: number, then: number) => lastTimeSentence(run(100, now), run(100, then));
+    expect(atEnd(0, 8.4)).toBe('前回は、8時間ぶんの仕事が残っていました');
+    expect(atEnd(8.4, 0)).toBe('前回は、すべて終わっていました');
+    expect(atEnd(4, 20)).toBe('前回より、16時間ぶん少なくなりました');
+    expect(atEnd(20, 4)).toBe('前回より、16時間ぶん多くなりました');
+    expect(atEnd(4, 4.4)).toBe('前回も、ほぼ同じだけ残っていました');
+    expect(atEnd(0, 0)).toBe('前回と同じ、金曜17時台に終わりました');
+    const early = { ...run(100, 0), left: run(100, 0).left.map((v, h) => (h >= 70 ? 0 : v)) };
+    expect(lastTimeSentence(early, run(100, 0))).toBe('前回は金曜17時台に、今回は木曜15時台に終わりました');
+  });
+
+  test('同じ工場を同じように遊べば、前回とまったく同じ線になる', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      const [last, now] = [0, 1].map(() => playThrough(PLAYERS.facilitator, seed));
+      expect(reviewWeek(now!, 2).burndown).toEqual(reviewWeek(last!, 2).burndown);
+      expect(lastTimeSentence(reviewWeek(now!, 1).burndown, reviewWeek(last!, 2).burndown)).toContain('同じ進み方');
+    }
   });
 
   test('本当の残りは、昼と夕方の画面に渡さない', () => {

@@ -4,7 +4,7 @@
 import type { Activity, GameResult, Moment, OverheadKind } from '../sim/types';
 import { BALANCE, MEMBERS } from '../sim/balance';
 import { planAt, type Burndown, type Cause, type Gap, type Reason, type Trouble, type Week } from './review';
-import { CLOCK_HOURS, san, weekdayOf } from './words';
+import { CLOCK_HOURS, hourLabel, san, weekdayOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
   work: '作業',
@@ -91,6 +91,38 @@ export function paceSentence({ total, left, cardsDone }: Burndown): string {
   return late > 0
     ? `金曜の夕方で、予定より${late}時間ぶん遅れていました`
     : `金曜の夕方で、予定より${-late}時間ぶん先に進んでいました`;
+}
+
+/** すべて終わった時刻。「木曜15時台」 */
+const finishLabel = (left: readonly number[]) => {
+  const hour = left.findIndex((v) => v <= 0) - 1;
+  const day = Math.floor(hour / BALANCE.ticksPerDay) + 1;
+  return `${weekdayOf(day)}曜${hourLabel(hour % BALANCE.ticksPerDay)}`;
+};
+
+/** 同じ工場なので、小さな差も変え方の違いとして数で出す。1時間までは同じとみなす */
+const SAME_HOURS = 1;
+
+/** 前回同じ工場を遊んだときと、同じ日の夕方どうしで比べた様子 */
+export function lastTimeSentence({ left, cardsDone }: Burndown, last: Burndown): string {
+  const now = left.at(-1)!;
+  const then = last.left[left.length - 1]!;
+  const more = wholeHours(now) - wholeHours(then);
+  const isSame = Math.abs(more) <= SAME_HOURS;
+  if (cardsDone.length < BALANCE.days) {
+    if (isSame) return '前回の同じころと、ほぼ同じ進み方でした';
+    return `前回の同じころより、${Math.abs(more)}時間ぶん${more > 0 ? '遅れて' : '先に進んで'}いました`;
+  }
+  if (now <= 0 && then <= 0) {
+    const [today, before] = [finishLabel(left), finishLabel(last.left)];
+    return today === before
+      ? `前回と同じ、${today}に終わりました`
+      : `前回は${before}に、今回は${today}に終わりました`;
+  }
+  if (now <= 0) return `前回は、${workLabel(then)}の仕事が残っていました`;
+  if (then <= 0) return '前回は、すべて終わっていました';
+  if (isSame) return '前回も、ほぼ同じだけ残っていました';
+  return `前回より、${Math.abs(more)}時間ぶん${more > 0 ? '多く' : '少なく'}なりました`;
 }
 
 export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {

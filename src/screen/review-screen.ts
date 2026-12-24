@@ -13,6 +13,7 @@ import {
   OVERHEADS,
   totalOf,
   WEEK_HOURS,
+  type Burndown,
   type Sight,
   type Span,
   type Trouble,
@@ -36,10 +37,11 @@ const MAX_FRAME_SECONDS = 0.1;
 
 const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 
-/** before は先週の答え合わせ。1週目なら null */
+/** before は先週の答え合わせ。1週目なら null。last は、前回同じ工場を遊んだときの残りの仕事 */
 export function reviewScreen(
   review: WeekReview,
   before: WeekReview | null,
+  last: Burndown | null,
   nextLabel: string,
   onNext: () => void,
 ): HTMLElement {
@@ -59,7 +61,7 @@ export function reviewScreen(
   const next = button(nextLabel, onNext);
   next.className = 'primary';
   after.append(
-    burndownChart(review.burndown),
+    burndownChart(review.burndown, last),
     totals(review, before),
     troubleList(review.troubles, week),
     hintList(review),

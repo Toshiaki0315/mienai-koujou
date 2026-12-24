@@ -1,11 +1,12 @@
 // 残りの仕事のバーンダウンチャート（SPEC.md 7.6）。
 // 上は、予定と本当の残り。下は、同じ時間の、見えていなかった困りごとの数。
-// 見えないまま止まった時間に、線が横ばいになることを見比べられるようにする
+// 見えないまま止まった時間に、線が横ばいになることを見比べられるようにする。
+// 同じ工場をもう一度遊んだときは、前回の残りも重ねる
 
 import { BALANCE, MEMBERS } from '../sim/balance';
 import { button, el, setText } from './dom';
 import { PLAN_HOURS, planAt, type Burndown } from './review';
-import { paceSentence, workLabel } from './review-words';
+import { lastTimeSentence, paceSentence, workLabel } from './review-words';
 import { weekdayOf } from './words';
 
 const GAME_HOURS = BALANCE.days * BALANCE.ticksPerDay;
@@ -28,10 +29,15 @@ const plot = (className: string, height: number): SVGElement =>
     'aria-hidden': 'true',
   });
 
-export function burndownChart(burndown: Burndown): HTMLElement {
+const pointsOf = (left: readonly number[], y: (hours: number) => number) =>
+  left.map((v, hour) => `${hour},${y(v)}`).join(' ');
+
+/** last は、前回同じ工場を遊んだときの、10日ぶんの残り。初めてなら null */
+export function burndownChart(burndown: Burndown, last: Burndown | null): HTMLElement {
   const { total, left, hidden, cardsDone } = burndown;
   const root = el('section', 'burndown');
   root.append(el('h2', '', '残りの仕事'), el('p', '', paceSentence(burndown)));
+  if (last) root.append(el('p', '', lastTimeSentence(burndown, last)));
 
   // 選んだ日の夕方の数字。選んでいなければ、いちばん新しい日
   const readout = el('ul', 'legend readout');
@@ -47,22 +53,31 @@ export function burndownChart(burndown: Burndown): HTMLElement {
   const first = el('li');
   first.append(when);
   readout.append(first);
-  const texts = { left: entry('left'), plan: entry('plan'), hidden: entry('unseen') };
+  const texts = {
+    left: entry('left'),
+    last: last && entry('last'),
+    plan: entry('plan'),
+    hidden: entry('unseen'),
+  };
   const sayOn = (day: number) => {
     const hour = day * BALANCE.ticksPerDay;
     const start = hour - BALANCE.ticksPerDay;
-    const unseen = hidden.slice(start, hour).reduce((a, b) => a + b, 0);
+    const unseenOn = (of: Burndown) => of.hidden.slice(start, hour).reduce((a, b) => a + b, 0);
+    const leftOn = (of: Burndown) =>
+      `${workLabel(of.left[hour]!)}（終わったカード ${of.cardsDone[day - 1]}/${CARDS}枚）`;
     return {
       when: `第${Math.ceil(day / BALANCE.daysPerWeek)}週の${weekdayOf(day)}曜の夕方`,
-      left: `本当の残り ${workLabel(left[hour]!)}（終わったカード ${cardsDone[day - 1]}/${CARDS}枚）`,
+      left: `本当の残り ${leftOn(burndown)}`,
+      ...(last && { last: `前回の残り ${leftOn(last)}` }),
       plan: `予定の残り ${workLabel(planAt(total, hour))}`,
-      hidden: `この日の、見えなかった時間 ${unseen}時間`,
+      hidden: `この日の、見えなかった時間 ${unseenOn(burndown)}時間${last ? `（前回は${unseenOn(last)}時間）` : ''}`,
     };
   };
   const show = (day: number) => {
     const said = sayOn(day);
     setText(when, said.when);
     setText(texts.left, said.left);
+    if (texts.last) setText(texts.last, said.last!);
     setText(texts.plan, said.plan);
     setText(texts.hidden, said.hidden);
   };
@@ -71,12 +86,14 @@ export function burndownChart(burndown: Burndown): HTMLElement {
   const y = (hours: number) => total - hours;
   for (let at = 0; at < total; at += GRID_HOURS)
     lines.append(svg('line', { class: 'grid', x1: 0, x2: GAME_HOURS, y1: y(at), y2: y(at) }));
+  // 前回と同じ進み方のところでも両方が見えるように、太く薄い線をいちばん下に敷く
+  if (last) lines.append(svg('polyline', { class: 'last', points: pointsOf(last.left, y) }));
   lines.append(
     svg('polyline', {
       class: 'plan',
       points: [0, PLAN_HOURS, GAME_HOURS].map((hour) => `${hour},${y(planAt(total, hour))}`).join(' '),
     }),
-    svg('polyline', { class: 'left', points: left.map((v, hour) => `${hour},${y(v)}`).join(' ') }),
+    svg('polyline', { class: 'left', points: pointsOf(left, y) }),
   );
 
   const unseen = plot('unseen-count', MEMBERS.length);

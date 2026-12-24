@@ -5,7 +5,7 @@ import { button, el } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
 import { resultScreen } from './screen/result-screen';
-import { reviewWeek } from './screen/review';
+import { reviewWeek, type Burndown } from './screen/review';
 import { reviewScreen } from './screen/review-screen';
 import { prepareSound } from './screen/sound';
 import { weekdayOf } from './screen/words';
@@ -61,8 +61,11 @@ function showStart(): void {
   show(main);
 }
 
-/** 10日間を通して遊ぶ。結果を決めるのはシミュレーションだけで、画面は記録を見せる */
-function play(seed: number): void {
+/**
+ * 10日間を通して遊ぶ。結果を決めるのはシミュレーションだけで、画面は記録を見せる。
+ * last は、すぐ前に同じ工場を遊んだときの残りの仕事。答え合わせにだけ渡す
+ */
+function play(seed: number, last: Burndown | null = null): void {
   let state = createGame(seed);
 
   const morning = (): void => {
@@ -89,18 +92,18 @@ function play(seed: number): void {
   const review = (): void => {
     const first = reviewWeek(state, 1);
     if (state.day <= BALANCE.days) {
-      show(reviewScreen(first, null, '第2週の月曜の朝へ', morning));
+      show(reviewScreen(first, null, last, '第2週の月曜の朝へ', morning));
       return;
     }
     const second = reviewWeek(state, 2);
     const result = () =>
       show(
         resultScreen(seed, getResult(state), [first, second], {
-          onSameFactory: () => play(seed),
+          onSameFactory: () => play(seed, second.burndown),
           onOtherFactory: () => play(pickSeed(seed)),
         }),
       );
-    show(reviewScreen(second, first, '結果を見る', result));
+    show(reviewScreen(second, first, last, '結果を見る', result));
   };
 
   morning();
