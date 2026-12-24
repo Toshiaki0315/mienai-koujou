@@ -1,6 +1,8 @@
 // 朝に選べる操作（SPEC.md 7.3）。できない操作は、はじめから並べない。
 
+import { isSpotTool } from '../sim/balance';
 import type { HabitTool, MorningAction, SpotId, SpotTool, ToolId } from '../sim/types';
+import { ALL_SPOTS } from './layout';
 import { toolsAfter, type PublicTools } from './public-day';
 
 export type Verb = 'place' | 'add' | 'move' | 'remove' | 'hold';
@@ -12,16 +14,6 @@ export interface Pick {
   from?: SpotId;
 }
 
-export const ALL_SPOTS: readonly SpotId[] = [
-  'meeting',
-  'lab',
-  'entrance',
-  'corridor',
-  'tea',
-  'line',
-  'itdesk',
-];
-
 export const VERB_LABEL: Readonly<Record<Verb, string>> = {
   place: '置く',
   add: 'もう1つ置く',
@@ -29,8 +21,6 @@ export const VERB_LABEL: Readonly<Record<Verb, string>> = {
   remove: '外す',
   hold: '今日開く',
 };
-
-export const isSpotTool = (tool: ToolId): tool is SpotTool => tool === 'kanban' || tool === 'andon';
 
 export const isSamePick = (a: Pick | null, b: Pick) =>
   a?.tool === b.tool && a.verb === b.verb && a.from === b.from;

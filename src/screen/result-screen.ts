@@ -1,9 +1,9 @@
 // 結果の画面（SPEC.md 7.7）
 
-import { BALANCE, MEMBERS } from '../sim/balance';
+import { TOTAL_CARDS } from '../sim/balance';
 import type { GameResult } from '../sim/types';
 import { barList } from './bars';
-import { button, el } from './dom';
+import { button, el, primaryButton } from './dom';
 import { addHidden, longestCause, totalOf, type WeekReview } from './review';
 import { CAUSE_LABEL, hoursLabel, QUESTION, RANK_SENTENCE } from './review-words';
 
@@ -48,7 +48,7 @@ export function resultScreen(
     stat(
       '終わったカード',
       el('p', 'figure', `${result.cardsDone}枚`),
-      `全部で${MEMBERS.length * BALANCE.cardsPerMember}枚`,
+      `全部で${TOTAL_CARDS}枚`,
     ),
     stat(
       '自走度',
@@ -75,9 +75,10 @@ export function resultScreen(
   }
 
   const buttons = el('div', 'buttons');
-  const same = button('同じ工場でもう一度', onSameFactory);
-  same.className = 'primary';
-  buttons.append(same, button('別の工場で', onOtherFactory));
+  buttons.append(
+    primaryButton('同じ工場でもう一度', onSameFactory),
+    button('別の工場で', onOtherFactory),
+  );
   root.append(buttons);
   return root;
 }

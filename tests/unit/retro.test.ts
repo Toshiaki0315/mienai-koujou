@@ -6,7 +6,8 @@ import { BALANCE, MEMBERS } from '../../src/sim/balance';
 import type { MorningAction, SpotId } from '../../src/sim/types';
 import { CHAIRS, meetingPlace, standingPoint } from '../../src/screen/layout';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
-import { poseAt, writeScript } from '../../src/screen/script';
+import { poseAt } from '../../src/screen/script';
+import { writeScript } from '../../src/screen/write-script';
 import {
   addOpenBlock,
   calmGame,

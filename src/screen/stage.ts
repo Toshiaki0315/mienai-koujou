@@ -3,8 +3,9 @@
 import { forEachMember, MEMBERS } from '../sim/balance';
 import type { DeptId, MemberId, SpotId } from '../sim/types';
 import { WIDE, type Camera } from './camera';
+import { setWho } from './colors';
 import { button, el } from './dom';
-import { Floor, MEMBER_COLOR, type Scene } from './floor';
+import { Floor, type Scene } from './floor';
 import { COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
 import { DEPT_NAME, MEMBER_NAME, san, SPOT_NAME, TOOL_NAME } from './words';
@@ -42,7 +43,7 @@ export class Stage {
     const personButton = (member: MemberId) => {
       const node = button('', () => onPersonPressed(member));
       node.setAttribute('aria-label', `${san(member)}を近くで確かめる`);
-      node.style.setProperty('--who', MEMBER_COLOR[member]);
+      setWho(node, member);
       this.people.append(node);
       return node;
     };
@@ -132,7 +133,7 @@ export class Stage {
         const bubble = el('p', type === 'post' ? 'bubble post' : 'bubble');
         bubble.append(name(member), issue!.text);
         if (type === 'post') bubble.prepend(el('small', '', TOOL_NAME.chat));
-        bubble.style.setProperty('--who', MEMBER_COLOR[member]);
+        setWho(bubble, member);
         return bubble;
       }),
       ...(fine.length ? [fineBubble(fine.map((s) => s.member))] : []),
@@ -174,7 +175,7 @@ export class Stage {
 
 function name(member: MemberId): HTMLElement {
   const node = el('b', '', MEMBER_NAME[member]);
-  node.style.setProperty('--who', MEMBER_COLOR[member]);
+  setWho(node, member);
   return node;
 }
 

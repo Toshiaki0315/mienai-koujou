@@ -1,6 +1,6 @@
 // 評価。SPEC.md 6章
 
-import { BALANCE, MEMBERS } from './balance';
+import { BALANCE, MEMBERS, TOTAL_CARDS } from './balance';
 import type { GameResult, GameState } from './types';
 
 function rankOf(result: Omit<GameResult, 'rank'>): GameResult['rank'] {
@@ -23,7 +23,7 @@ export function getResult(state: GameState): GameResult {
   );
   const result = {
     cardsDone,
-    onTime: cardsDone === MEMBERS.length * BALANCE.cardsPerMember,
+    onTime: cardsDone === TOTAL_CARDS,
     selfRunRate: started.length === 0 ? 0 : selfRun.length / started.length,
     operatedDays,
   };

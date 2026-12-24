@@ -4,7 +4,7 @@
 import type { Activity, GameResult, Moment, OverheadKind } from '../sim/types';
 import { BALANCE, MEMBERS } from '../sim/balance';
 import { planAt, type Burndown, type Cause, type Gap, type Reason, type Trouble, type Week } from './review';
-import { CLOCK_HOURS, hourLabel, san, weekdayOf } from './words';
+import { CLOCK_HOURS, hourLabel, san, weekdayOf, weekOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
   work: '作業',
@@ -59,8 +59,6 @@ export function reasonSentence({ cause, onBoard }: Reason): string {
       return '順調に見えていました。言い出しにくかったようです';
   }
 }
-
-const weekOf = (day: number) => Math.ceil(day / BALANCE.daysPerWeek);
 
 /** 「水曜11時」。前の週のことなら「先週の金曜16時」 */
 export function sinceLabel({ day, tick }: Moment, week: Week): string {

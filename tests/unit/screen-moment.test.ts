@@ -13,9 +13,9 @@ import {
   knotsAt,
   poseAt,
   trailsAt,
-  writeScript,
   type DayScript,
 } from '../../src/screen/script';
+import { writeScript } from '../../src/screen/write-script';
 import { PLAYERS, playThrough } from '../acceptance/players';
 import { CROWDED, playActions } from './helpers';
 

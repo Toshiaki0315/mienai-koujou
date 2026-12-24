@@ -1,11 +1,11 @@
 // 床の横に出す欄。場の一覧、かんばんの札、今日の記録
 
-import { BALANCE, MEMBERS } from '../sim/balance';
-import type { MemberId, MorningAction, ToolId } from '../sim/types';
+import { BALANCE, isSpotTool, MEMBERS } from '../sim/balance';
+import type { MemberId, MorningAction, SpotTool, ToolId } from '../sim/types';
+import { setWho } from './colors';
 import { button, el } from './dom';
 import type { BoardView } from './evening';
-import { MEMBER_COLOR } from './floor';
-import { isSamePick, isSpotTool, picksFor, VERB_LABEL, type Pick } from './morning';
+import { isSamePick, picksFor, VERB_LABEL, type Pick } from './morning';
 import type { PublicCard, PublicTools } from './public-day';
 import type { RecordLine } from './script';
 import {
@@ -29,7 +29,7 @@ const TOOLS: readonly { id: ToolId; note: string }[] = [
 ];
 
 /** 場所を選ばない場が、いつどこにあるか */
-function whenAndWhere(tools: PublicTools, tool: Exclude<ToolId, 'kanban' | 'andon'>): string {
+function whenAndWhere(tools: PublicTools, tool: Exclude<ToolId, SpotTool>): string {
   const [spot] = tools.kanban;
   const meetingAt = spot ? `${SPOT_NAME[spot]}のかんばん前` : SPOT_NAME.meeting;
   return {
@@ -124,7 +124,7 @@ export function boardSections(boards: readonly BoardView[]): HTMLElement[] {
 
 function cardItem(member: MemberId, card: PublicCard | null, fade: number): HTMLElement {
   const item = el('li', `card ${card?.status ?? 'blank'}`);
-  item.style.setProperty('--who', MEMBER_COLOR[member]);
+  setWho(item, member);
   item.style.setProperty('--fade', `${Math.round(fade * 100)}%`);
   const head = el('p', 'card-head');
   head.append(el('b', '', MEMBER_NAME[member]));

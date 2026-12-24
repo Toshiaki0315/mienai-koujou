@@ -18,6 +18,13 @@ export function button(text: string, onClick: () => void): HTMLButtonElement {
   return node;
 }
 
+/** その画面で、次に進むボタン。1つの画面に1つだけ置く */
+export function primaryButton(text: string, onClick: () => void): HTMLButtonElement {
+  const node = button(text, onClick);
+  node.className = 'primary';
+  return node;
+}
+
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }

@@ -1,28 +1,8 @@
 // 朝の操作。SPEC.md 4.3
 
-import { BALANCE, forEachMember, MEMBERS } from './balance';
-import type {
-  DayLog,
-  GameState,
-  MemberId,
-  MorningAction,
-  OverheadKind,
-  SpotId,
-  SpotTool,
-  ToolId,
-} from './types';
-
-/** その人の借りに積み、場に使った時間としても残す */
-export function loseTime(
-  state: GameState,
-  overhead: DayLog['overhead'],
-  kind: OverheadKind,
-  hours: number,
-  members: readonly MemberId[] = MEMBERS,
-): void {
-  for (const m of members) state.members[m].debt += hours;
-  overhead[kind] += hours * members.length;
-}
+import { BALANCE, forEachMember, isSpotTool } from './balance';
+import { loseTime, type Ledger } from './overhead';
+import type { GameState, MorningAction, SpotId, SpotTool } from './types';
 
 /** 今のボードの前で起きたことは、ボードの場所が変わったり、なくなったりしたら忘れる */
 function forgetBoardVisits(state: GameState): void {
@@ -37,8 +17,6 @@ function forgetBoardVisits(state: GameState): void {
 function forgetIgnored(state: GameState): void {
   for (const block of state.blocks) if (block.overload === 'ignored') block.overload = null;
 }
-
-const isSpotTool = (tool: ToolId): tool is SpotTool => tool === 'kanban' || tool === 'andon';
 
 /** 動かすか外す場が、置いた順の何番目か。1つだけなら from はなくてもよい */
 function whichOne(placed: readonly { spot: SpotId }[], tool: SpotTool, from?: SpotId): number {
@@ -55,11 +33,8 @@ type SpotAction =
   | Extract<MorningAction, { tool: SpotTool; spot: SpotId }>
   | { type: 'remove'; tool: SpotTool; from?: SpotId };
 
-function applyToSpot(
-  state: GameState,
-  overhead: DayLog['overhead'],
-  action: SpotAction,
-): void {
+function applyToSpot(ledger: Ledger, action: SpotAction): void {
+  const { state } = ledger;
   const { tools } = state;
   const { tool } = action;
   const placed: { spot: SpotId }[] = tools[tool];
@@ -90,33 +65,27 @@ function applyToSpot(
     refuseTaken(placed.filter((_, i) => i !== index), action.spot);
     placed[index]!.spot = action.spot;
     if (tool === 'kanban') tools.kanban[index]!.freshness = BALANCE.kanban.freshAfterMove;
-    loseTime(state, overhead, 'move', BALANCE.moveHours);
+    loseTime(ledger, 'move', BALANCE.moveHours);
   }
   if (tool === 'kanban') forgetBoardVisits(state);
 }
 
 /** 朝の操作を、した順に state に反映する。できない操作か、多すぎるなら例外 */
-export function applyActions(
-  state: GameState,
-  overhead: DayLog['overhead'],
-  actions: readonly MorningAction[],
-): void {
-  if (actions.length > state.morningLimit)
-    throw new Error(`今朝できる操作は${state.morningLimit}つまでです`);
-  for (const action of actions) applyAction(state, overhead, action);
+export function applyActions(ledger: Ledger, actions: readonly MorningAction[]): void {
+  const { morningLimit } = ledger.state;
+  if (actions.length > morningLimit)
+    throw new Error(`今朝できる操作は${morningLimit}つまでです`);
+  for (const action of actions) applyAction(ledger, action);
 }
 
-function applyAction(
-  state: GameState,
-  overhead: DayLog['overhead'],
-  action: MorningAction,
-): void {
+function applyAction(ledger: Ledger, action: MorningAction): void {
   if (action.type === 'none') return;
   if (isSpotTool(action.tool)) {
-    applyToSpot(state, overhead, action as SpotAction);
+    applyToSpot(ledger, action as SpotAction);
     return;
   }
 
+  const { state } = ledger;
   const { tools } = state;
   if (action.type === 'hold') {
     if (tools.retro) throw new Error('ふりかえりは、1日に1回までです');

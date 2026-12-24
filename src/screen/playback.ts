@@ -4,8 +4,27 @@
 import { BALANCE } from '../sim/balance';
 import type { DayScript } from './script';
 
+/** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
+const MAX_FRAME_SECONDS = 0.1;
+
+/** 画面を描き直すたびに、前からの秒数を測る */
+export class FrameClock {
+  private last: number | null = null;
+
+  /** now は requestAnimationFrame から渡される時刻（ミリ秒） */
+  measure(now: number): number {
+    const seconds = this.last === null ? 0 : (now - this.last) / 1000;
+    this.last = now;
+    return Math.min(MAX_FRAME_SECONDS, seconds);
+  }
+
+  reset(): void {
+    this.last = null;
+  }
+}
+
 export const DAY_END = BALANCE.ticksPerDay;
-export const SECONDS_PER_HOUR = 3;
+const SECONDS_PER_HOUR = 3;
 /** 助けに行くところは、再生の速さによらずこの秒数で見せる */
 export const HELP_SECONDS = 1.5;
 

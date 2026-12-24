@@ -3,14 +3,13 @@
 // 見えないまま止まった時間に、線が横ばいになることを見比べられるようにする。
 // 同じ工場をもう一度遊んだときは、前回の残りも重ねる
 
-import { BALANCE, MEMBERS } from '../sim/balance';
+import { BALANCE, MEMBERS, TOTAL_CARDS } from '../sim/balance';
 import { button, el, setText } from './dom';
 import { PLAN_HOURS, planAt, type Burndown } from './review';
 import { lastTimeSentence, paceSentence, workLabel } from './review-words';
-import { weekdayOf } from './words';
+import { weekdayOf, weekOf } from './words';
 
 const GAME_HOURS = BALANCE.days * BALANCE.ticksPerDay;
-const CARDS = MEMBERS.length * BALANCE.cardsPerMember;
 /** 目盛りの間隔（時間ぶん） */
 const GRID_HOURS = 100;
 
@@ -64,9 +63,9 @@ export function burndownChart(burndown: Burndown, last: Burndown | null): HTMLEl
     const start = hour - BALANCE.ticksPerDay;
     const unseenOn = (of: Burndown) => of.hidden.slice(start, hour).reduce((a, b) => a + b, 0);
     const leftOn = (of: Burndown) =>
-      `${workLabel(of.left[hour]!)}（終わったカード ${of.cardsDone[day - 1]}/${CARDS}枚）`;
+      `${workLabel(of.left[hour]!)}（終わったカード ${of.cardsDone[day - 1]}/${TOTAL_CARDS}枚）`;
     return {
-      when: `第${Math.ceil(day / BALANCE.daysPerWeek)}週の${weekdayOf(day)}曜の夕方`,
+      when: `第${weekOf(day)}週の${weekdayOf(day)}曜の夕方`,
       left: `本当の残り ${leftOn(burndown)}`,
       ...(last && { last: `前回の残り ${leftOn(last)}` }),
       plan: `予定の残り ${workLabel(planAt(total, hour))}`,

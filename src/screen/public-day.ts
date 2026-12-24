@@ -3,7 +3,7 @@
 // 実態（止まっているか、信頼、見えていない時間、block_started、card_done、自力で解けたこと）は、
 // ここより先へ渡さない。
 
-import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember, isSpotTool, MEMBERS } from '../sim/balance';
 import type {
   BoardCard,
   DayLog,
@@ -79,7 +79,7 @@ export interface PublicTools {
   retro: boolean;
 }
 
-export const NO_TOOLS: PublicTools = {
+const NO_TOOLS: PublicTools = {
   kanban: [],
   andon: [],
   standup: false,
@@ -119,6 +119,8 @@ export interface PublicDay {
 const emptyBoard = (): PublicBoard => forEachMember(() => null);
 
 export const isSamePair = (a: HelpPair, b: HelpPair) => a.helper === b.helper && a.owner === b.owner;
+export const isInPair = ({ helper, owner }: HelpPair, member: MemberId) =>
+  helper === member || owner === member;
 
 /** 動かすか外すのは、置いた順の何番目か。1つだけなら from はないことがある */
 const whichOne = (spots: readonly SpotId[], from: SpotId | undefined) =>
@@ -128,7 +130,7 @@ export function toolsAfter(tools: PublicTools, action: MorningAction): PublicToo
   if (action.type === 'none') return tools;
   if (action.type === 'hold') return { ...tools, retro: true };
   const { tool } = action;
-  if (tool !== 'kanban' && tool !== 'andon') return { ...tools, [tool]: action.type === 'place' };
+  if (!isSpotTool(tool)) return { ...tools, [tool]: action.type === 'place' };
   const spots = tools[tool];
   switch (action.type) {
     case 'place':

@@ -5,7 +5,7 @@ import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
 import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
-import { button, el, setText } from './dom';
+import { button, el, primaryButton, setText } from './dom';
 import { footprintsOf, withFades, type BoardView } from './evening';
 import { cameraAt } from './camera';
 import { besideSeatOf, SEAT, standingPoint } from './layout';
@@ -18,7 +18,7 @@ import {
   withoutAction,
   type Pick,
 } from './morning';
-import { advance, DAY_END, type Speed } from './playback';
+import { advance, DAY_END, FrameClock, type Speed } from './playback';
 import {
   boardsAfter,
   toolsAfter,
@@ -34,7 +34,6 @@ import {
   knotsAt,
   poseAt,
   trailsAt,
-  writeScript,
   type Cue,
   type DayScript,
   type Pose,
@@ -42,6 +41,7 @@ import {
 import { boardSections, recordItem, section, toolChooser, toolList } from './side';
 import { playNoticeSound, playSolvedSound } from './sound';
 import { Stage } from './stage';
+import { writeScript } from './write-script';
 import {
   actionPlan,
   hourLabel,
@@ -51,13 +51,18 @@ import {
   weekdayOf,
 } from './words';
 
-/** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
-const MAX_FRAME_SECONDS = 0.1;
 /** 1日のうちの最後の時刻。これより先は、見せ場を見終わるための余韻 */
 const LAST_MOMENT = DAY_END - 1e-6;
 
-/** 助け合いの見せ場がないとき */
-const NO_SCENE = { focus: null, trails: [], knots: [] };
+/** 人も、合図も、助け合いの見せ場もない床 */
+const EMPTY_FLOOR = {
+  poses: null,
+  footprints: null,
+  cues: [],
+  focus: null,
+  trails: [],
+  knots: [],
+};
 
 interface Morning {
   name: 'morning';
@@ -110,7 +115,7 @@ export class GameScreen {
   private phase: Morning | Day | Evening | null = null;
   private paused = false;
   private speed: Speed = 1;
-  private lastFrame: number | null = null;
+  private readonly frameClock = new FrameClock();
   /** 今日、近くで確かめた時刻 */
   private checkedAt: number | undefined;
   private shownBoard = '';
@@ -139,6 +144,11 @@ export class GameScreen {
     this.showRecords([]);
     this.recordSection.hidden = true;
     this.updateMorning();
+    this.focusStart();
+  }
+
+  /** 1日を始めるボタンに戻す。操作を選び終えたら、すぐ始められるようにする */
+  private focusStart(): void {
     this.controls.querySelector('button')?.focus();
   }
 
@@ -148,12 +158,11 @@ export class GameScreen {
     const { view, picking, actions } = phase;
     const tools = actions.reduce(toolsAfter, view.tools);
     const left = view.limit - actions.length;
-    const focusStart = () => this.controls.querySelector('button')?.focus();
     const add = (action: MorningAction) => {
       phase.actions = [...actions, action];
       phase.picking = null;
       this.updateMorning();
-      focusStart();
+      this.focusStart();
     };
 
     this.tools.replaceChildren(
@@ -187,14 +196,13 @@ export class GameScreen {
       add(actionAt(picking!, spot)),
     );
 
-    const start = button(actions.length ? 'これで始める' : 'このまま始める', () =>
+    const start = primaryButton(actions.length ? 'これで始める' : 'このまま始める', () =>
       phase.onStart(actions),
     );
-    start.className = 'primary';
     const stopPicking = button('場所を選ぶのをやめる', () => {
       phase.picking = null;
       this.updateMorning();
-      focusStart();
+      this.focusStart();
     });
     const hint = placing
       ? `床の上で、${TOOL_NAME[placing]}を置く場所を選んでください`
@@ -222,7 +230,7 @@ export class GameScreen {
           phase.actions = withoutAction(view.tools, actions, i);
           phase.picking = null;
           this.updateMorning();
-          this.controls.querySelector('button')?.focus();
+          this.focusStart();
         });
         cancel.setAttribute('aria-label', `「${plan}」を取り消す`);
         item.append(el('span', '', plan), cancel);
@@ -238,7 +246,7 @@ export class GameScreen {
   playDay(view: PublicDay, handlers: DayHandlers): void {
     this.phase = { name: 'day', view, script: writeScript(view), time: 0, ...handlers };
     this.root.dataset.phase = 'day';
-    this.lastFrame = null;
+    this.frameClock.reset();
     this.checkedAt = undefined;
     this.stage.showSpots([], () => {});
     this.stage.allowPeople(true);
@@ -260,14 +268,12 @@ export class GameScreen {
 
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
-    const seconds = this.lastFrame === null ? 0 : (now - this.lastFrame) / 1000;
-    this.lastFrame = now;
+    const seconds = this.frameClock.measure(now);
     const { phase } = this;
     if (phase?.name !== 'day' || this.paused) return;
 
     const before = phase.time;
-    const step = Math.min(MAX_FRAME_SECONDS, seconds);
-    phase.time = advance(phase.script.slow, before, step, this.speed, phase.script.end);
+    phase.time = advance(phase.script.slow, before, seconds, this.speed, phase.script.end);
     const starts = (type: Cue['type']) =>
       phase.script.cues.some((c) => c.type === type && before < c.from && c.from <= phase.time);
     if (starts('alert')) playNoticeSound();
@@ -334,8 +340,7 @@ export class GameScreen {
     });
     this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
     this.showTools(view.tools);
-    const next = button(nextLabel, onNext);
-    next.className = 'primary';
+    const next = primaryButton(nextLabel, onNext);
     this.controls.replaceChildren(
       next,
       el('p', 'hint', '足あと1つが、その場所の前を1回通ったしるしです'),
@@ -362,56 +367,49 @@ export class GameScreen {
   }
 
   private render(): void {
-    const { phase } = this;
-    if (!phase) return;
-    const weekday = `${weekdayOf(phase.view.day)}曜`;
+    if (this.phase?.name === 'morning') this.renderMorning(this.phase);
+    else if (this.phase) this.renderDay(this.phase);
+  }
 
-    if (phase.name === 'morning') {
-      const { view, actions } = phase;
-      // 選んだ操作を、始める前に床の上で見せる
-      const tools = actions.reduce(toolsAfter, view.tools);
-      const placed = actions.reduce(boardsAfter, view.boards);
-      const boards = withFades(placed, { day: view.day, tick: 0 });
-      setText(this.clock, `${weekday} 朝`);
-      this.stage.draw({
-        ...tools,
-        poses: morningPoses(view),
-        footprints: null,
-        boards,
-        cues: [],
-        ...NO_SCENE,
-        time: 0,
-      });
-      this.showBoards(boards);
-      return;
-    }
+  /** 選んだ操作を、始める前に床の上で見せる */
+  private renderMorning({ view, actions }: Morning): void {
+    const placed = actions.reduce(boardsAfter, view.boards);
+    const boards = withFades(placed, { day: view.day, tick: 0 });
+    setText(this.clock, `${weekdayOf(view.day)}曜 朝`);
+    this.stage.draw({
+      ...actions.reduce(toolsAfter, view.tools),
+      ...EMPTY_FLOOR,
+      poses: morningPoses(view),
+      boards,
+      time: 0,
+    });
+    this.showBoards(boards);
+  }
 
+  private renderDay(phase: Day | Evening): void {
     const { view, script } = phase;
     const isEvening = phase.name === 'evening';
     const time = isEvening ? DAY_END : phase.time;
     const tick = isEvening ? DAY_END : Math.floor(Math.min(time, LAST_MOMENT));
     const boards = withFades(boardsAt(view, script, time), { day: view.day, tick });
     const cues = cuesAt(script, time);
-    setText(this.clock, `${weekday} ${isEvening ? '夕方' : hourLabel(tick)}`);
-    this.stage.draw(
-      {
-        ...view.tools,
-        poses: isEvening ? null : forEachMember((m) => poseAt(script, m, time)),
-        footprints: isEvening ? footprintsOf(view) : null,
-        boards,
-        cues: isEvening ? [] : cues,
-        ...(isEvening
-          ? NO_SCENE
-          : {
-              focus: focusAt(script, time),
-              trails: trailsAt(script, time),
-              knots: knotsAt(script, time),
-            }),
-        time,
-      },
-      cues.filter((c) => c.type === 'speech' || c.type === 'post'),
-      isEvening ? undefined : cameraAt(script, time),
-    );
+    const speeches = cues.filter((c) => c.type === 'speech' || c.type === 'post');
+    setText(this.clock, `${weekdayOf(view.day)}曜 ${isEvening ? '夕方' : hourLabel(tick)}`);
+    const floor = { ...view.tools, ...EMPTY_FLOOR, boards, time };
+    if (isEvening) this.stage.draw({ ...floor, footprints: footprintsOf(view) }, speeches);
+    else
+      this.stage.draw(
+        {
+          ...floor,
+          poses: forEachMember((m) => poseAt(script, m, time)),
+          cues,
+          focus: focusAt(script, time),
+          trails: trailsAt(script, time),
+          knots: knotsAt(script, time),
+        },
+        speeches,
+        cameraAt(script, time),
+      );
     this.showBoards(boards);
     this.showRecords(script.records.filter((r) => r.at <= time));
   }

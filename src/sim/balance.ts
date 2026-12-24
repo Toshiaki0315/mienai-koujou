@@ -1,7 +1,7 @@
 // ゲームの数値はすべてここに置く。意味と使いどころは SPEC.md 4章。
 // 変えたら npm run accept で、遊び方ごとの差が残っているか確かめる。
 
-import type { DeptId, MemberId, SpotId } from './types';
+import type { DeptId, MemberId, SpotId, SpotTool, ToolId } from './types';
 
 /** 部署ごとに2人ずつ並べる */
 export const MEMBERS: readonly MemberId[] = [
@@ -22,8 +22,14 @@ export const DEPT: Readonly<Record<MemberId, DeptId>> = {
   watanabe: 'qa',
 };
 
-export const forEachMember = <T>(make: (member: MemberId) => T): Record<MemberId, T> =>
-  Object.fromEntries(MEMBERS.map((m) => [m, make(m)])) as Record<MemberId, T>;
+/** 並べた名前のそれぞれに、値を作る */
+export const recordOf = <K extends string, T>(keys: readonly K[], make: (key: K) => T) =>
+  Object.fromEntries(keys.map((key) => [key, make(key)])) as Record<K, T>;
+
+export const forEachMember = <T>(make: (member: MemberId) => T) => recordOf(MEMBERS, make);
+
+/** 場所に置く場か。ほかの場は、始めるか、やめるかだけ */
+export const isSpotTool = (tool: ToolId): tool is SpotTool => tool === 'kanban' || tool === 'andon';
 
 /** 誰もが通りうる共用の場所 */
 export const SHARED_SPOTS: readonly SpotId[] = ['entrance', 'corridor', 'tea'];
@@ -135,3 +141,6 @@ export const BALANCE = {
   // 評価
   rank: { selfRunForA: 0.5, cardsForC: 15 },
 } as const;
+
+/** 全員のカードの枚数 */
+export const TOTAL_CARDS = MEMBERS.length * BALANCE.cardsPerMember;

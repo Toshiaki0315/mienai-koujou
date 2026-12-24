@@ -1,7 +1,8 @@
 // 見せ場で、床に寄る（SPEC.md 7.4 の助け合いの瞬間）。単位はマス
 
 import { COLS, ROWS } from './layout';
-import { clamp01, easeInOut, FOCUS_IN, FOCUS_OUT, focusAt, poseAt, type DayScript } from './script';
+import { clamp01, easeInOut } from './math';
+import { FOCUS_IN, FOCUS_OUT, focusAt, poseAt, type DayScript } from './script';
 
 /** 左上が left, top で、床を scale 倍に見せる */
 export interface Camera {

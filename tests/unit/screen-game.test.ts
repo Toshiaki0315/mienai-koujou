@@ -2,22 +2,22 @@
 
 import { describe, expect, test } from 'vitest';
 import { checkMember, createGame, playDay } from '../../src/sim';
-import { BALANCE, MEMBERS } from '../../src/sim/balance';
+import { BALANCE, isSpotTool, MEMBERS } from '../../src/sim/balance';
 import type { GameState, MemberId, MorningAction, SpotId, SpotTool, ToolId } from '../../src/sim/types';
 import { describeCheck } from '../../src/screen/check-words';
 import { fadeOf, footprintsOf } from '../../src/screen/evening';
+import { ALL_SPOTS } from '../../src/screen/layout';
 import {
   actionAt,
   actionWithoutSpot,
-  ALL_SPOTS,
-  isSpotTool,
   needsSpot,
   picksFor,
   spotsFor,
   withoutAction,
 } from '../../src/screen/morning';
 import { publicDay, publicMorning, toolsAfter } from '../../src/screen/public-day';
-import { helpAround, writeScript } from '../../src/screen/script';
+import { helpAround } from '../../src/screen/script';
+import { writeScript } from '../../src/screen/write-script';
 import { momentLabel, san } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
 import { CROWDED, playActions, STANDUP, withLimit } from './helpers';

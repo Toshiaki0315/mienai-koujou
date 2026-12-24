@@ -1,7 +1,7 @@
 import './style.css';
 import { checkMember, createGame, getResult, playDay } from './sim';
 import { BALANCE, MEMBERS } from './sim/balance';
-import { button, el } from './screen/dom';
+import { el, primaryButton } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
 import { resultScreen } from './screen/result-screen';
@@ -38,11 +38,10 @@ function showStart(): void {
   // 番号を指定していなければ、開くたびに違う工場で始める
   const seed = seedFromUrl() ?? pickSeed();
   const main = el('main', 'start');
-  const start = button('月曜の朝から始める', () => {
+  const start = primaryButton('月曜の朝から始める', () => {
     prepareSound();
     play(seed);
   });
-  start.className = 'primary';
   main.append(
     el('h1', '', '見えない工場（仮題）'),
     el(

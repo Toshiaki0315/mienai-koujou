@@ -1,8 +1,9 @@
 // 夕方の画面で見せるもの（SPEC.md 7.5）
 
-import { BALANCE, forEachMember } from '../sim/balance';
+import { BALANCE, forEachMember, recordOf } from '../sim/balance';
 import type { MemberId, Moment, SpotId } from '../sim/types';
-import { ALL_SPOTS } from './morning';
+import { ALL_SPOTS } from './layout';
+import { clamp01 } from './math';
 import type { PlacedBoard, PublicDay } from './public-day';
 
 export type Footprints = Record<SpotId, Record<MemberId, number>>;
@@ -11,9 +12,7 @@ export type Footprints = Record<SpotId, Record<MemberId, number>>;
 export function footprintsOf(view: PublicDay): Footprints {
   const count = (spot: SpotId, member: MemberId) =>
     view.hours.filter((h) => h.people[member].passed.includes(spot)).length;
-  return Object.fromEntries(
-    ALL_SPOTS.map((spot) => [spot, forEachMember((m) => count(spot, m))]),
-  ) as Footprints;
+  return recordOf(ALL_SPOTS, (spot) => forEachMember((m) => count(spot, m)));
 }
 
 /** 札がすっかり色あせるまでの時間。3日ぶん */
@@ -23,7 +22,7 @@ const FADED_HOURS = BALANCE.ticksPerDay * 3;
 export function fadeOf(updatedAt: Moment, now: Moment): number {
   const hours = (now.day - updatedAt.day) * BALANCE.ticksPerDay + (now.tick - updatedAt.tick);
   // 書いてから1時間は、書いたばかりとみなす
-  return Math.min(1, Math.max(0, hours - 1) / FADED_HOURS);
+  return clamp01((hours - 1) / FADED_HOURS);
 }
 
 /** ボード1枚と、札ごとの色あせ */

@@ -1,6 +1,6 @@
 // 画面に出すことば。人と場所の名前、時刻、詰まりの内容（SPEC.md 3章、7.8）
 
-import { DEPT } from '../sim/balance';
+import { BALANCE, DEPT, isSpotTool } from '../sim/balance';
 import type {
   DeptId,
   HabitTool,
@@ -60,6 +60,8 @@ export const CLOCK_HOURS = [9, 10, 11, 13, 14, 15, 16, 17];
 
 export const san = (member: MemberId) => `${MEMBER_NAME[member]}さん`;
 export const weekdayOf = (day: number) => WEEKDAYS[(day - 1) % WEEKDAYS.length]!;
+/** 第何週か */
+export const weekOf = (day: number) => Math.ceil(day / BALANCE.daysPerWeek);
 export const hourLabel = (tick: number) => `${CLOCK_HOURS[tick]}時台`;
 export const momentLabel = ({ day, tick }: Moment) => `${weekdayOf(day)}曜 ${hourLabel(tick)}`;
 
@@ -80,7 +82,7 @@ function actionWords(action: MorningAction): { will: string; did: string } | nul
     return words(`${which}を${SPOT_NAME[action.spot]}へ`, '動かします', '動かした');
   }
   if ('spot' in action) return words(`${name}を${SPOT_NAME[action.spot]}に`, '置きます', '置いた');
-  if (action.tool === 'kanban' || action.tool === 'andon') {
+  if (isSpotTool(action.tool)) {
     const which = 'from' in action && action.from ? `${SPOT_NAME[action.from]}の${name}` : name;
     return words(`${which}を`, '外します', '外した');
   }

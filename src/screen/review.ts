@@ -2,7 +2,7 @@
 // 実態を読むので、朝、昼、夕方の画面からは使わない。
 
 import { wasOpenAt } from '../sim';
-import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember, MEMBERS, recordOf } from '../sim/balance';
 import type {
   Activity,
   DayLog,
@@ -15,7 +15,7 @@ import type {
   Overload,
 } from '../sim/types';
 import { publicDay, type PublicTools } from './public-day';
-import { assignIssues, type Issue } from './words';
+import { assignIssues, weekOf, type Issue } from './words';
 
 export type Week = 1 | 2;
 
@@ -61,8 +61,6 @@ export interface Trouble {
   owner: MemberId;
   issue: Issue;
   since: Moment;
-  /** この週に、解けないままだった時間 */
-  openHours: number;
   hiddenHours: number;
   reason: Reason | null;
   /** この週のうちにどう終わったか */
@@ -136,14 +134,12 @@ export function longestCause(hidden: Record<Cause, number>): Cause | null {
 }
 
 export const addHidden = (a: WeekReview['hidden'], b: WeekReview['hidden']) =>
-  Object.fromEntries(CAUSES.map((c) => [c, a[c] + b[c]])) as WeekReview['hidden'];
+  recordOf(CAUSES, (c) => a[c] + b[c]);
 
 /** 続いているあいだの理由を1つにまとめる。いちばん長かった理由と、そのときの札の様子 */
 function mainReason(hours: readonly HiddenBlock[]): Reason | null {
   const count = (cause: Cause) => hours.filter((h) => causeOf(h) === cause).length;
-  const cause = longestCause(
-    Object.fromEntries(CAUSES.map((c) => [c, count(c)])) as WeekReview['hidden'],
-  );
+  const cause = longestCause(recordOf(CAUSES, count));
   if (!cause) return null;
   const same = hours.filter((h) => causeOf(h) === cause);
   return { cause, onBoard: same.filter((h) => h.onBoard).length * 2 > same.length };
@@ -191,7 +187,7 @@ function burndownUntil(state: GameState, week: Week): Burndown {
 }
 
 export function reviewWeek(state: GameState, week: Week): WeekReview {
-  const logs = state.history.filter((d) => Math.ceil(d.day / BALANCE.daysPerWeek) === week);
+  const logs = state.history.filter((d) => weekOf(d.day) === week);
   const hours = logs.flatMap((log) => log.ticks.map((tick, i) => ({ at: { day: log.day, tick: i }, tick })));
   const issues = assignIssues(state.blocks);
   const hiddenOf = (blockId: string) =>
@@ -219,7 +215,6 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
         owner: member,
         issue: issues.get(block.id)!,
         since,
-        openHours: open.filter(Boolean).length,
         hiddenHours: seenHidden.length,
         reason: mainReason(seenHidden),
         end: solvedThisWeek ? block.solvedBy! : 'open',
@@ -246,10 +241,8 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
     troubles: troubles.sort(
       (a, b) => a.since.day - b.since.day || a.since.tick - b.since.tick,
     ),
-    hidden: Object.fromEntries(CAUSES.map((c) => [c, hiddenHours(c)])) as WeekReview['hidden'],
-    overhead: Object.fromEntries(
-      OVERHEADS.map((k) => [k, overheadHours(k)]),
-    ) as WeekReview['overhead'],
+    hidden: recordOf(CAUSES, hiddenHours),
+    overhead: recordOf(OVERHEADS, overheadHours),
   };
 }
 

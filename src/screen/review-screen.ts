@@ -4,9 +4,10 @@ import { BALANCE, MEMBERS } from '../sim/balance';
 import type { MemberId } from '../sim/types';
 import { barList, type BarRow } from './bars';
 import { burndownChart } from './burndown';
-import { button, el, setText } from './dom';
-import { MEMBER_COLOR } from './floor';
+import { setWho } from './colors';
+import { button, el, primaryButton, setText } from './dom';
 import { HINTS, isInUse, situationsOf, TOOL_GUIDE } from './hints';
+import { FrameClock } from './playback';
 import {
   CAUSES,
   drawAt,
@@ -32,9 +33,6 @@ import {
 } from './review-words';
 import { MEMBER_NAME, san, TOOL_NAME, weekdayOf } from './words';
 
-/** 別のタブから戻ったときなどに、一気に進みすぎないようにする */
-const MAX_FRAME_SECONDS = 0.1;
-
 const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 
 /** before は先週の答え合わせ。1週目なら null。last は、前回同じ工場を遊んだときの残りの仕事 */
@@ -58,8 +56,7 @@ export function reviewScreen(
   const after = el('div', 'after');
   after.hidden = true;
 
-  const next = button(nextLabel, onNext);
-  next.className = 'primary';
+  const next = primaryButton(nextLabel, onNext);
   after.append(
     burndownChart(review.burndown, last),
     totals(review, before),
@@ -98,12 +95,11 @@ export function reviewScreen(
   };
 
   let seconds = 0;
-  let lastFrame: number | null = null;
+  const clock = new FrameClock();
   const frame = (now: number) => {
     if (isDone || !root.isConnected) return;
     requestAnimationFrame(frame);
-    seconds += lastFrame === null ? 0 : Math.min(MAX_FRAME_SECONDS, (now - lastFrame) / 1000);
-    lastFrame = now;
+    seconds += clock.measure(now);
     const { hour, gap, paused, done } = drawAt(review.gaps, seconds);
     if (done) {
       finish();
@@ -160,7 +156,7 @@ function weekChart({ people, week }: WeekReview, onPick: (member: MemberId, sigh
   for (const member of MEMBERS) {
     const { activity, sight } = people[member];
     const name = el('b', 'who first', MEMBER_NAME[member]);
-    name.style.setProperty('--who', MEMBER_COLOR[member]);
+    setWho(name, member);
 
     const moves = el('div', 'lane first');
     moves.setAttribute('role', 'img');

@@ -6,7 +6,8 @@ import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../s
 import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
 import { advance, DAY_END, HELP_SECONDS } from '../../src/screen/playback';
 import { publicDay } from '../../src/screen/public-day';
-import { boardsAt, poseAt, writeScript, type DayScript } from '../../src/screen/script';
+import { boardsAt, poseAt, type DayScript } from '../../src/screen/script';
+import { writeScript } from '../../src/screen/write-script';
 import { PLAYERS, playThrough } from '../acceptance/players';
 import { CROWDED, playActions } from './helpers';
 

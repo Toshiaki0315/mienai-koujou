@@ -38,6 +38,17 @@ export const SPOT: Readonly<Record<SpotId, Point>> = {
   meeting: { x: 2.4, y: 1 },
 };
 
+/** 場所のボタンと、足あとを読み上げる順。上の列から、左から順 */
+export const ALL_SPOTS: readonly SpotId[] = [
+  'meeting',
+  'lab',
+  'entrance',
+  'corridor',
+  'tea',
+  'line',
+  'itdesk',
+];
+
 /** 同じ場所に立っても重ならないように、部署ごとに列を、同じ部署の2人は前後を分ける */
 const COLUMN: Readonly<Record<DeptId, -1 | 0 | 1>> = { line: -1, it: 0, qa: 1 };
 const slotOf = (member: MemberId) => COLUMN[DEPT[member]];

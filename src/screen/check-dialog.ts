@@ -1,8 +1,8 @@
 // 近くで確かめるときの、確認と報告（SPEC.md 7.4）
 
 import type { CheckReport, MemberId } from '../sim/types';
-import { button, el } from './dom';
-import { MEMBER_COLOR } from './floor';
+import { MEMBER_COLOR } from './colors';
+import { button, el, primaryButton } from './dom';
 import { MEMBER_NAME, san } from './words';
 
 export interface CheckResult {
@@ -27,20 +27,18 @@ export function openCheckDialog(
 
   const buttons = el('div', 'buttons');
   const close = () => dialog.close();
-  const confirm = button('確かめる', () => {
+  const confirm = primaryButton('確かめる', () => {
     const { lines, face } = check();
     const words = el('div', 'words');
     words.append(...lines.map((line) => el('p', '', line)));
     const report = el('div', 'report');
     report.append(portrait(member, face), words);
     title.textContent = `${san(member)}の様子`;
-    const done = button('昼に戻る', close);
-    done.className = 'primary';
+    const done = primaryButton('昼に戻る', close);
     buttons.replaceChildren(done);
     dialog.replaceChildren(title, report, buttons);
     done.focus();
   });
-  confirm.className = 'primary';
   buttons.append(confirm, button('やめておく', close));
   dialog.append(
     title,

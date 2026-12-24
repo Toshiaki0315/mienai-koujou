@@ -908,7 +908,8 @@ i.done {
   --bar: var(--overhead);
 }
 
-.troubles summary {
+.troubles summary,
+.tool-guide summary {
   min-height: 44px;
   padding-block: 0.625rem;
   font-weight: 600;
@@ -1110,13 +1111,6 @@ i.done {
 
 .tool-guide {
   margin-top: 0.375rem;
-}
-
-.tool-guide summary {
-  min-height: 44px;
-  padding-block: 0.625rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .tool-guide dl {
