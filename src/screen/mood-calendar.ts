@@ -1,4 +1,4 @@
-// 朝に見せる、その週のニコニコカレンダー（SPEC.md 7.3）。
+// 朝に見せる、その週のニコニコカレンダー（SPEC.md 7.3）。月曜の朝は、先週の分を見せる。
 // 並べるのは、前の日までに各自が夕方に貼った顔。どうしてその顔なのかは、ここでは説明しない
 
 import { BALANCE, DEPT, MEMBERS } from '../sim/balance';
@@ -35,9 +35,9 @@ function legend(): HTMLElement {
 }
 
 /** 1つの部署の、1週間ぶんの表。今日からあとは、まだ空けておく */
-function deptTable(dept: DeptId, { day, moods }: PublicMorning): HTMLElement {
+function deptTable(dept: DeptId, { day, moodWeek, moods }: PublicMorning): HTMLElement {
   const table = el('table');
-  const first = (weekOf(day) - 1) * BALANCE.daysPerWeek + 1;
+  const first = (moodWeek - 1) * BALANCE.daysPerWeek + 1;
   const days = Array.from({ length: BALANCE.daysPerWeek }, (_, i) => first + i);
 
   const head = el('tr');
@@ -79,7 +79,7 @@ export function moodCalendar(view: PublicMorning): HTMLElement {
   const node = el('section', 'moods');
   const head = el('div', 'moods-head');
   head.append(
-    el('h2', '', 'ニコニコカレンダー'),
+    el('h2', '', `${view.moodWeek < weekOf(view.day) ? '先週の' : ''}ニコニコカレンダー`),
     el('p', '', '1日の終わりに、各自がその日の調子を貼ります'),
     legend(),
   );

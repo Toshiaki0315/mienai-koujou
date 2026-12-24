@@ -82,17 +82,21 @@ describe('夕方に貼る顔', () => {
 });
 
 describe('朝に見せるカレンダー', () => {
-  test('その週の月曜から、前の日までの顔だけを渡す', () => {
+  test('その週の月曜から、前の日までの顔だけを渡す。2週目の月曜の朝は、先週の5日分', () => {
     let state = calmGame();
     const shown: number[][] = [];
+    const weeks: number[] = [];
     for (let day = 1; day <= 10; day++) {
-      shown.push(publicMorning(state).moods.map((m) => m.day));
+      const { moodWeek, moods } = publicMorning(state);
+      weeks.push(moodWeek);
+      shown.push(moods.map((m) => m.day));
       state = playDays(state, 1);
     }
     expect(shown).toEqual([
       [], [1], [1, 2], [1, 2, 3], [1, 2, 3, 4],
-      [], [6], [6, 7], [6, 7, 8], [6, 7, 8, 9],
+      [1, 2, 3, 4, 5], [6], [6, 7], [6, 7, 8], [6, 7, 8, 9],
     ]);
+    expect(weeks).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
   });
 
   test('渡すのは、本人が貼ったままの顔。止まっていた日でも、そのことは添えない', () => {

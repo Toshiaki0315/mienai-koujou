@@ -99,7 +99,9 @@ export interface PublicMorning {
   boards: readonly PlacedBoard[];
   /** 前の日から続いている助け合い */
   helps: readonly HelpPair[];
-  /** この週の、前の日までに各自が貼った顔。実態と違っていても、そのことは示さない */
+  /** ニコニコカレンダーで見せる週。前の日がある週なので、月曜の朝は先週になる */
+  moodWeek: number;
+  /** その週の、前の日までに各自が貼った顔。実態と違っていても、そのことは示さない */
   moods: readonly { day: number; faces: Readonly<Record<MemberId, Mood>> }[];
 }
 
@@ -275,10 +277,11 @@ function* replay({ history, blocks, morningLimit }: GameState): Generator<Public
     tools = { ...tools, retro: false };
   }
   const day = history.length + 1;
+  const moodWeek = weekOf(Math.max(1, day - 1));
   const moods = history
-    .filter((log) => weekOf(log.day) === weekOf(day))
+    .filter((log) => weekOf(log.day) === moodWeek)
     .map((log) => ({ day: log.day, faces: log.moods }));
-  return { day, limit: morningLimit, tools, boards, helps, moods };
+  return { day, limit: morningLimit, tools, boards, helps, moodWeek, moods };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */
