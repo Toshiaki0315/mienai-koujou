@@ -1,4 +1,4 @@
-// 手順1。全員で集まる場。朝会、夕会、ふりかえり（SPEC.md 4.3、4.6）
+// 全員で集まる場。手順1の朝会と夕会、金曜のふりかえり（SPEC.md 4.3、4.6）
 
 import { BALANCE, OWN_SPOT } from './balance';
 import { presentMembers } from './factory';
@@ -72,7 +72,10 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   loseTime(hour, 'gather', gatherHours, fromAfar);
 }
 
-/** 手順1。ふりかえり。全員で進め方を考える場なので、困りごとの中身は話に出ず、知ったことにもならない */
+/**
+ * ふりかえり。この1時間は、歩くことも、知らせることも、助けに行くこともしない。
+ * 全員で進め方を考える場なので、困りごとの中身は話に出ず、知ったことにもならない
+ */
 export function holdRetro(hour: Hour): void {
   const { state } = hour;
   const { hours, trust } = BALANCE.retro;

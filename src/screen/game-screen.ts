@@ -2,7 +2,7 @@
 // 受け取るのは、見せてよい形にしたものだけ。結果を計算したり変えたりはしない。
 
 import { BALANCE, forEachMember, isFriday, MEMBERS } from '../sim/balance';
-import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
+import type { CheckReport, MemberId, MorningAction, SpotId, ToolId } from '../sim/types';
 import { announceIncident, situationNotes } from './briefing';
 import { openCheckDialog } from './check-dialog';
 import { describeCheck } from './check-words';
@@ -19,6 +19,7 @@ import {
   actionWithoutSpot,
   isSamePick,
   needsSpot,
+  pickKey,
   placedSpots,
   spotsFor,
   startHint,
@@ -81,6 +82,8 @@ interface Morning {
   actions: MorningAction[];
   /** 場所を選べるように、画面を床まで戻したか */
   cameBack: boolean;
+  /** 説明を開いてある場 */
+  opened: Set<ToolId>;
   onStart(actions: readonly MorningAction[]): void;
 }
 
@@ -128,6 +131,7 @@ export class GameScreen {
   private paused = false;
   private speed: Speed = 1;
   private readonly frameClock = new FrameClock();
+  private nextFrame = 0;
   /** 今日、近くで確かめた時刻 */
   private checkedAt: number | undefined;
   private shownBoard = '';
@@ -144,13 +148,20 @@ export class GameScreen {
     const side = el('aside', 'side');
     side.append(this.tools, this.situation, this.cards, this.recordSection);
     this.root.append(header, this.stage.root, this.controls, side);
-    requestAnimationFrame(this.frame);
   }
 
   // ---- 朝 ----
 
   showMorning(view: PublicMorning, onStart: Morning['onStart']): void {
-    this.phase = { name: 'morning', view, picking: null, actions: [], cameBack: false, onStart };
+    this.phase = {
+      name: 'morning',
+      view,
+      picking: null,
+      actions: [],
+      cameBack: false,
+      opened: new Set(),
+      onStart,
+    };
     this.root.dataset.phase = 'morning';
     this.stage.allowPeople(false);
     this.stage.describe('朝の工場の床。場を置く場所を選べます');
@@ -192,6 +203,7 @@ export class GameScreen {
           chosen: actions,
           picking,
           hasRoom: left > 0,
+          opened: phase.opened,
           onPoint: (spot) => this.stage.markSpot(spot ?? phase.picking?.from ?? null),
           onChoose: (pick) => {
             const action = actionWithoutSpot(pick);
@@ -201,8 +213,9 @@ export class GameScreen {
             }
             phase.picking = isSamePick(picking, pick) ? null : pick;
             this.updateMorning();
+            // 一覧を作り直したので、いま押したボタンに戻す。選ぶのをやめたときも同じ
             this.tools
-              .querySelector<HTMLElement>(`[aria-pressed='true']`)
+              .querySelector<HTMLElement>(`[data-pick='${pickKey(pick)}']`)
               ?.focus({ preventScroll: true });
           },
         }),
@@ -297,13 +310,19 @@ export class GameScreen {
     );
     this.setPaused(false);
     this.render();
+    // 朝のボタンがなくなるので、昼の最初のボタンへ移す
+    this.pauseButton.focus({ preventScroll: true });
+    cancelAnimationFrame(this.nextFrame);
+    this.nextFrame = requestAnimationFrame(this.frame);
   }
 
+  /** 昼のあいだだけ、画面を描き直すたびに呼ばれる */
   private readonly frame = (now: number): void => {
-    requestAnimationFrame(this.frame);
-    const seconds = this.frameClock.measure(now);
     const { phase } = this;
-    if (phase?.name !== 'day' || this.paused) return;
+    if (phase?.name !== 'day') return;
+    this.nextFrame = requestAnimationFrame(this.frame);
+    const seconds = this.frameClock.measure(now);
+    if (this.paused) return;
 
     const before = phase.time;
     phase.time = advance(phase.script.slow, before, seconds, this.speed, phase.script.end);

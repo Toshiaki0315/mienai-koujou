@@ -23,8 +23,10 @@ export const VERB_LABEL: Readonly<Record<Verb, string>> = {
   hold: '今日開く',
 };
 
-export const isSamePick = (a: Pick | null, b: Pick) =>
-  a?.tool === b.tool && a.verb === b.verb && a.from === b.from;
+/** 作り直した一覧から、同じボタンを見つけるための印 */
+export const pickKey = ({ tool, verb, from }: Pick) => [tool, verb, from].join('-');
+
+export const isSamePick = (a: Pick | null, b: Pick) => a !== null && pickKey(a) === pickKey(b);
 
 /** 操作を選んでいる朝。tools は、今朝ここまでに選んだ操作（chosen）のあとの様子 */
 export interface Choosing {

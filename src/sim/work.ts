@@ -28,11 +28,12 @@ export function goHelp(hour: Hour): void {
   const known = state.blocks
     .filter((b) => b.status === 'open' && knows(state, b.needs, b))
     .sort((a, b) => b.stuckHours - a.stuckHours);
-  for (const { id, owner, needs: helper } of known) {
+  for (const { id, owner, needs: helper, noticedAt } of known) {
     if (helpOf(state, owner) || helpOf(state, helper)) continue;
     if (isCutOff(state, { owner, helper })) continue;
     state.helps.push({ blockId: id, owner, helper, hoursLeft: BALANCE.helpHours });
-    hour.events.push({ type: 'help_started', blockId: id, owner, helper });
+    const troubledSince = { ...(noticedAt ?? hour.now) };
+    hour.events.push({ type: 'help_started', blockId: id, owner, helper, troubledSince });
   }
 }
 
@@ -80,12 +81,16 @@ function work(hour: Hour, member: MemberId, hours: number): void {
   }
 }
 
-/** 手順7 */
+/**
+ * 手順7。ふりかえりの1時間は、助け合いも止まる。集まった分の借りをその場で返すので、仕事も進まない。
+ * 出張中の人も、自分のカードは出張先でいつもどおり進める。減るのは、困りごとが見える機会だけ（SPEC.md 4.9）
+ */
 export function spendHour(hour: Hour): void {
   const { state } = hour;
-  const helping = new Set(state.helps.flatMap((h) => [h.owner, h.helper]));
+  const helps = hour.isRetro ? [] : state.helps;
+  const helping = new Set(helps.flatMap((h) => [h.owner, h.helper]));
 
-  for (const help of state.helps) {
+  for (const help of helps) {
     help.hoursLeft--;
     if (help.hoursLeft > 0) continue;
     solve(hour, state.blocks.find((b) => b.id === help.blockId)!, 'help');

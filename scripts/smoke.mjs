@@ -18,6 +18,9 @@ const chromePath = [
 ].find((path) => path && existsSync(path));
 if (!chromePath) throw new Error('Chrome が見つかりません。CHROME_PATH で場所を示してください');
 
+/** Chrome が答えないまま固まったときに、あきらめるまでの時間（ミリ秒） */
+const REPLY_LIMIT = 20_000;
+
 /** 待っても条件がそろわなければ、何を待っていたかを伝えて止める */
 async function until(what, check) {
   for (let i = 0; i < 300; i++) {
@@ -38,7 +41,7 @@ const HELPERS = `
     node.click();
   };`;
 
-async function play({ width, height, calm }) {
+async function play({ width, height, calm, seed, plan }) {
   const profile = mkdtempSync(join(tmpdir(), 'mienai-smoke-'));
   const chrome = spawn(
     chromePath,
@@ -76,6 +79,8 @@ async function play({ width, height, calm }) {
     socket.onmessage = ({ data }) => {
       const { id, method, params, result, error } = JSON.parse(data);
       if (id) {
+        // 待つのをやめたあとに届いた答えは、使わない
+        if (!waiting.has(id)) return;
         const { done, fail } = waiting.get(id);
         waiting.delete(id);
         if (error) fail(new Error(error.message));
@@ -89,8 +94,17 @@ async function play({ width, height, calm }) {
     };
     const send = (method, params = {}) =>
       new Promise((done, fail) => {
-        waiting.set(++last, { done, fail });
-        socket.send(JSON.stringify({ id: last, method, params }));
+        const id = ++last;
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          fail(new Error(`Chrome が答えません: ${method}`));
+        }, REPLY_LIMIT);
+        const settle = (then) => (value) => {
+          clearTimeout(timer);
+          then(value);
+        };
+        waiting.set(id, { done: settle(done), fail: settle(fail) });
+        socket.send(JSON.stringify({ id, method, params }));
       });
     const run = async (expression) => {
       const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true });
@@ -100,6 +114,9 @@ async function play({ width, height, calm }) {
     const expectTrue = async (what, expression) => {
       if (!(await run(expression))) problems.push(what);
     };
+    /** 画面の出だしのことば。どこで止まったかを知る手がかりにする */
+    const whereAmI = () =>
+      run(`document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => '（読み取れません）');
     const fits = (where) =>
       expectTrue(`${where}が横にはみ出しています`, 'document.documentElement.scrollWidth <= innerWidth');
 
@@ -112,41 +129,66 @@ async function play({ width, height, calm }) {
         features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
       });
 
-    await send('Page.navigate', { url: `${page}?seed=1` });
-    await until('はじめの画面', () =>
-      run(`document.readyState === 'complete' && !!document.querySelector('.start .primary')`),
-    );
-    await run(HELPERS);
-    await fits('はじめの画面');
-    await run(`press('月曜の朝から始める')`);
+    const playThrough = async () => {
+      await send('Page.navigate', { url: `${page}?seed=${seed}` });
+      await until('はじめの画面', () =>
+        run(`document.readyState === 'complete' && !!document.querySelector('.start .primary')`),
+      );
+      await run(HELPERS);
+      await fits('はじめの画面');
+      await run(`press('月曜の朝から始める')`);
 
-    for (let day = 1; day <= 10; day++) {
-      await run(`if (document.querySelector('dialog[open]')) press('わかりました')`);
-      if (day === 1) await run(`document.querySelector('[aria-label="朝会を始める"]').click()`);
-      const retro = `document.querySelector('[aria-label="ふりかえりを今日開く"]')`;
-      if (day === 5) await run(`${retro}.click()`);
-      else await expectTrue(`${day}日目にふりかえりを選べるかどうかが違います`, `!!${retro} === ${day === 10}`);
-      await fits(`${day}日目の朝`);
-      await run(`press(find('これで始める') ? 'これで始める' : 'このまま始める')`);
-      if (day === 1) await sleep(500);
-      await until(`${day}日目の昼の床`, () => run(`document.querySelector('canvas').width > 0`));
-      await run(`press('夕方まで飛ばす')`);
-      await fits(`${day}日目の夕方`);
-      if (day === 5) await expectTrue('ふりかえりで考えたことが出ていません', `!!document.querySelector('.retro-note')`);
-      if (day % 5) {
-        await run(`press('曜の朝へ')`);
-        continue;
+      for (let day = 1; day <= 10; day++) {
+        await run(`if (document.querySelector('dialog[open]')) press('わかりました')`);
+        const retro = `document.querySelector('[aria-label="ふりかえりを今日開く"]')`;
+        await expectTrue(`${day}日目にふりかえりを選べるかどうかが違います`, `!!${retro} === ${day % 5 === 0}`);
+        const [tool, spot] = plan[day] ?? [];
+        const choose = `document.querySelector('[aria-label="${tool}"]')`;
+        if (spot) {
+          // 場所を選ぶのをいちどやめても、説明を開いたまま、同じボタンに戻る
+          await run(`document.querySelector('.tool-note').open = true`);
+          await run(`${choose}.click()`);
+          await run(`${choose}.click()`);
+          await expectTrue('場所を選ぶのをやめたあと、押したボタンに戻っていません', `document.activeElement === ${choose}`);
+          await expectTrue('一覧を作り直したら、開いた説明が閉じました', `document.querySelector('.tool-note').open`);
+        }
+        if (tool) await run(`${choose}.click()`);
+        if (spot) await run(`document.querySelector('.spots [aria-label="${spot}に置く"]').click()`);
+        await fits(`${day}日目の朝`);
+        await run(`press(find('これで始める') ? 'これで始める' : 'このまま始める')`);
+        await expectTrue('昼が始まったとき、一時停止のボタンに移っていません', `document.activeElement.textContent === '一時停止'`);
+        if (day === 1) await sleep(500);
+        await until(`${day}日目の昼の床`, () => run(`document.querySelector('canvas').width > 0`));
+        await run(`press('夕方まで飛ばす')`);
+        await fits(`${day}日目の夕方`);
+        if (tool === 'ふりかえりを今日開く')
+          await expectTrue('ふりかえりで考えたことが出ていません', `!!document.querySelector('.retro-note')`);
+        if (day % 5) {
+          await run(`press('曜の朝へ')`);
+          continue;
+        }
+        await run(`press('答え合わせへ')`);
+        // 動きを減らす設定なら、描くのを待たずに読み始められる
+        if (calm) {
+          await until('答え合わせ', () => run(`!document.querySelector('.after').hidden`));
+          await expectTrue('ひとりでに描き終えたのに、選んでいる所が動きました', `!document.activeElement.closest('.after')`);
+        } else {
+          await run(`find('最後まで描く').focus()`);
+          await run(`press('最後まで描く')`);
+          await expectTrue('答え合わせのあと、説明を飛ばした所に移っています', `document.activeElement.matches('.after h2')`);
+        }
+        await fits('答え合わせ');
+        await run(`press('${day === 5 ? '第2週の月曜' : '結果'}')`);
       }
-      await run(`press('答え合わせへ')`);
-      // 動きを減らす設定なら、描くのを待たずに読み始められる
-      if (calm) await until('答え合わせ', () => run(`!document.querySelector('.after').hidden`));
-      else await run(`press('最後まで描く')`);
-      await expectTrue('答え合わせのあと、説明を飛ばした所に移っています', `document.activeElement.matches('.after h2')`);
-      await fits('答え合わせ');
-      await run(`press('${day === 5 ? '第2週の月曜' : '結果'}')`);
+      await expectTrue('結果の画面が出ていません', `document.body.innerText.includes('10日間の結果')`);
+      await fits('結果');
+    };
+    try {
+      await playThrough();
+    } catch (error) {
+      problems.push(error.message);
     }
-    await expectTrue('結果の画面が出ていません', `document.body.innerText.includes('10日間の結果')`);
-    await fits('結果');
+    if (problems.length) problems.push(`そのときの画面: ${await whereAmI()}`);
     socket.close();
     return problems;
   } finally {
@@ -156,9 +198,25 @@ async function play({ width, height, calm }) {
   }
 }
 
+const [STANDUP, RETRO] = ['朝会を始める', 'ふりかえりを今日開く'];
+/** plan は、何日目の朝に、どのボタンを押し、どこに置くか */
 const SCREENS = [
-  { name: '1280×800', width: 1280, height: 800, calm: false },
-  { name: '390×844、動きを減らす設定', width: 390, height: 844, calm: true },
+  { name: '1280×800', width: 1280, height: 800, calm: false, seed: 1, plan: { 1: [STANDUP], 5: [RETRO] } },
+  {
+    name: '390×844、動きを減らす設定',
+    width: 390,
+    height: 844,
+    calm: true,
+    seed: 12,
+    plan: {
+      1: [STANDUP],
+      2: ['かんばんを置く', '入口'],
+      5: [RETRO],
+      6: ['チャットを始める'],
+      8: ['入口のかんばんを動かす', '通路'],
+      10: [RETRO],
+    },
+  },
 ];
 const results = await Promise.all(
   SCREENS.map((screen) => play(screen).catch((error) => [error.message])),

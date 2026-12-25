@@ -133,7 +133,7 @@ describe.each(GAMES)('%s', (_, states) => {
           if (time > solvedAt) continue;
           const hour = view.hours[Math.floor(time)];
           const inMeeting =
-            (hour?.meeting && time % 1 < 0.8) || (hour?.retro && time % 1 < 0.91);
+            (hour?.meeting && time % 1 < 0.8) || (hour?.retro && time % 1 < 0.9);
           if (inMeeting) continue;
           const beside = standingPoint(besideSeatOf(owner, helper));
           expect(distance(poseAt(script, helper, time).point, beside)).toBeLessThan(0.01);

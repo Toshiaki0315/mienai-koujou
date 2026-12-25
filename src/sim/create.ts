@@ -52,6 +52,7 @@ function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): 
       at: cardHours[card]! * between(rng, BALANCE.blockPosition),
       stuckHours: 0,
       noticed: false,
+      noticedAt: null,
       rung: false,
       unsaid: false,
       overlooked: false,

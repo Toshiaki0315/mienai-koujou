@@ -98,6 +98,8 @@ button:disabled {
 
 h2:focus-visible {
   width: fit-content;
+  /* 画面の端まで動かしたときに、枠が切れないようにする */
+  scroll-margin: 1rem;
 }
 
 /* はじめの画面 */

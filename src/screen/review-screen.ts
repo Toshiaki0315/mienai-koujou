@@ -118,12 +118,18 @@ export function reviewScreen(
         ? '「見えていなかった」の帯を押すと、理由を読めます'
         : 'この週は、止まっていたことがすべて見えていました',
     );
+    // ひとりでに描き終えたときは、読んでいるところを動かさない。
+    // 「最後まで描く」を選んでいたときだけ、そのボタンが消えるので、すぐ下の見出しへ移す
+    const hadFocus = document.activeElement === skip;
     skip.hidden = true;
     after.hidden = false;
+    if (!hadFocus) return;
     // 「次へ」に飛ぶと、あいだの説明を読み飛ばしてしまう。はじめの見出しから読めるようにする
     const first = after.querySelector('h2')!;
     first.tabIndex = -1;
     first.focus({ preventScroll: true });
+    // キーボードで選んでいるなら、枠が見えるところまで動かす。マウスなら、帯を見たままにする
+    if (first.matches(':focus-visible')) first.scrollIntoView({ block: 'nearest' });
   };
 
   let seconds = 0;

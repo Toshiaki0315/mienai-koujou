@@ -46,6 +46,8 @@ interface SeenCard {
   about: MemberId;
   /** 札に書いてあった詰まり。「順調」なら null */
   blockId: string | null;
+  /** 見たときに書いてあった、最終更新。このあと書き直されても、見た人は知らない */
+  updatedAt: Moment;
 }
 
 /** 1時間ぶん */
@@ -53,6 +55,8 @@ export interface Hour extends Today {
   now: Moment;
   passed: Record<MemberId, SpotId[]>;
   events: TickLog['events'];
+  /** 全員が会議室でふりかえりをしている時間か。ほかのことは、すべて止まる */
+  isRetro: boolean;
 }
 
 export const chance = (rng: Rng, probability: number) => rng.next() < probability;
@@ -84,6 +88,7 @@ export function learn(hour: Hour, member: MemberId, block: Block, from: HeardFro
 export function realize(hour: Hour, block: Block): void {
   if (block.noticed) return;
   block.noticed = true;
+  block.noticedAt = { ...hour.now };
   hour.events.push({ type: 'noticed', blockId: block.id, owner: block.owner });
 }
 

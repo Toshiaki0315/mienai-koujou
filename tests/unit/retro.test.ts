@@ -11,8 +11,10 @@ import type {
   ConcernId,
   GameState,
   MemberId,
+  Moment,
   MorningAction,
   RetroNote,
+  SimEvent,
   SpotId,
 } from '../../src/sim/types';
 import { CHAIRS, meetingPlace, standingPoint } from '../../src/screen/layout';
@@ -118,6 +120,52 @@ describe('ふりかえりを開く', () => {
   });
 });
 
+describe('ふりかえりの1時間', () => {
+  /** 場がそろっていて、金曜の夕方にも、知らせや助け合いが起きている工場 */
+  const GAMES = SEEDS.slice(0, 150).map((seed) => {
+    const plan: Record<number, MorningAction> = { 1: EVENING, 2: CHAT, 3: board('tea'), 5: RETRO, 10: RETRO };
+    let state = createFactory(seed);
+    while (state.day <= BALANCE.days)
+      state = playDay(state, plan[state.day] && !(state.day === 3 && state.tools.kanban.length) ? plan[state.day]! : NONE);
+    return state;
+  });
+
+  test('全員が会議だけをする。知らせも、助けに行くことも、仕事も止まる', () => {
+    for (const { history } of GAMES)
+      for (const { ticks } of history.filter((d) => d.day % FRIDAY === 0)) {
+        const { events, workLeft } = ticks[BALANCE.retro.tick]!;
+        expect(events.map((e) => e.type)).toEqual(['retro_held']);
+        expect(workLeft).toBe(ticks[BALANCE.retro.tick - 1]!.workLeft);
+      }
+  });
+
+  test('始まっていた助け合いは、その1時間だけ止まり、次の時間から続きをする', () => {
+    let paused = 0;
+    for (const state of GAMES) {
+      const hours = state.history.flatMap(({ day, ticks }) => ticks.map((t, tick) => ({ day, tick, ...t })));
+      hours.forEach(({ day, events }, start) => {
+        for (const help of events) {
+          if (help.type !== 'help_started') continue;
+          const rest = hours.slice(start);
+          const end = rest.findIndex((h) =>
+            h.events.some((e) => (e.type === 'solved' || e.type === 'help_cut_off') && e.blockId === help.blockId),
+          );
+          // 10日目の終わりまでに解けなかったか、出張で途切れた
+          if (end < 0 || rest[end]!.events.some((e) => e.type === 'help_cut_off' && e.blockId === help.blockId)) continue;
+          const retros = rest.slice(0, end + 1).filter((h) => h.events.some((e) => e.type === 'retro_held')).length;
+          expect(end + 1).toBe(BALANCE.helpHours + retros);
+          if (!retros) continue;
+          paused++;
+          const script = writeScript(publicDay(state, day));
+          const scene = script.helps.find((h) => h.helper === help.helper && h.owner === help.owner && h.from > 0)!;
+          expect(scene.solvedAt).toBeGreaterThan(BALANCE.ticksPerDay);
+        }
+      });
+    }
+    expect(paused).toBeGreaterThan(3);
+  });
+});
+
 describe('ふりかえりで考えること', () => {
   const PLANS: readonly Record<number, MorningAction>[] = [
     { 5: RETRO, 6: { type: 'place', tool: 'evening' }, 10: RETRO },
@@ -142,7 +190,11 @@ describe('ふりかえりで考えること', () => {
     }),
   );
   /** people だけを集めて話し合う。信頼は十分にあり、気になることを隠さない */
-  const talk = (before: GameState, people: readonly MemberId[]): RetroNote => {
+  const talk = (
+    before: GameState,
+    people: readonly MemberId[],
+    seen: Hour['seen'] = forEachMember(() => []),
+  ): RetroNote => {
     const state = {
       ...before,
       members: forEachMember((m) => ({ ...before.members[m], trust: 100 })),
@@ -153,7 +205,7 @@ describe('ふりかえりで考えること', () => {
       history: state.history,
       ticks: [],
       now: { day: state.day, tick: BALANCE.retro.tick },
-      seen: forEachMember(() => []),
+      seen,
     };
     return talkOver(hour as unknown as Hour, people);
   };
@@ -163,11 +215,10 @@ describe('ふりかえりで考えること', () => {
     return list;
   };
 
-  test('課題には、必ず場の名前が付く。何も出ないことは、めったにない', () => {
-    for (const { note } of HELD) {
-      if (note.concern) expect(note.wish).toMatchObject({ tool: expect.any(String) });
-      else expect(note).toEqual({ concern: null, about: null, wish: null });
-    }
+  test('課題には、ほとんどいつも場の名前が付く。何も出ないことは、めったにない', () => {
+    for (const { note } of HELD)
+      if (!note.concern) expect(note).toEqual({ concern: null, about: null, wish: null });
+    expect(HELD.filter((h) => h.note.concern && !h.note.wish).length).toBeLessThan(HELD.length * 0.05);
     expect(HELD.filter((h) => !h.note.concern).length).toBeLessThan(HELD.length * 0.05);
     // いつも同じ課題にはならない
     expect(new Set(HELD.map((h) => h.note.concern)).size).toBeGreaterThan(6);
@@ -216,7 +267,7 @@ describe('ふりかえりで考えること', () => {
       const heard = MEMBERS.map(
         (m) =>
           eventsOf(after).filter(
-            (e) => e.type === 'learned' && e.member === m && (e.by === 'andon' || e.by === 'chat'),
+            (e) => (e.type === 'andon_rung' || e.type === 'chat_posted') && e.interrupted.includes(m),
           ).length,
       );
       expect(Math.max(...heard)).toBeGreaterThanOrEqual(BALANCE.retro.noisyTimes);
@@ -252,6 +303,91 @@ describe('ふりかえりで考えること', () => {
         expect(talk(more, [me])).toEqual(opinion);
       }
     expect(changed).toBeGreaterThan(100);
+  });
+
+  test('ほかの人の記録を消しても、その人の意見が変わらない', () => {
+    const said = new Set<ConcernId>();
+    for (const { before } of HELD)
+      for (const me of MEMBERS) {
+        const opinion = talk(before, [me]);
+        /** 自分のことか、自分が聞いたことだけを残す。相手がいつ気づいたかは、聞いた分しか知らない */
+        const isMine = (e: SimEvent) => {
+          if (e.type === 'retro_held') return true;
+          if (e.type === 'help_started') return e.owner === me || e.helper === me;
+          if (e.type === 'andon_rung' || e.type === 'chat_posted') return e.interrupted.includes(me);
+          return 'member' in e ? e.member === me : e.owner === me && e.type !== 'block_started';
+        };
+        const history = before.history.map((log) => ({
+          ...log,
+          ticks: log.ticks.map((t) => ({ ...t, events: t.events.filter(isMine) })),
+        }));
+        expect(talk({ ...before, history }, [me])).toEqual(opinion);
+        if (opinion.concern) said.add(opinion.concern);
+      }
+    expect(said).toContain('late_news');
+    expect(said).toContain('noisy');
+  });
+
+  /** 気になることが何もない金曜。足した記録だけが、意見に出る */
+  const quietFriday = (morning: readonly MorningAction[]): GameState =>
+    untilFriday(playDay(withLimit(calmGame(), morning.length), morning));
+
+  test('相手がいつから困っていたかは、助けに行ったときに聞いた分だけで考える', () => {
+    const heard = (troubledSince: Moment) => {
+      const state = quietFriday([board('tea')]);
+      state.history = structuredClone(state.history);
+      state.history[3]!.ticks[6]!.events.push({
+        type: 'help_started', blockId: 'sato-test', owner: 'sato', helper: 'tanaka', troubledSince,
+      });
+      return talk(state, ['tanaka']);
+    };
+    expect(heard({ day: 4, tick: 1 })).toEqual({
+      concern: 'late_news',
+      about: 'sato',
+      wish: { tool: 'standup', how: 'start' },
+    });
+    expect(heard({ day: 4, tick: 5 }).concern).not.toBe('late_news');
+  });
+
+  test('もう知っている困りごとの知らせでも、手を止めた回数に数える', () => {
+    const after = (interrupted: MemberId[]) => {
+      const state = quietFriday([CHAT, { type: 'place', tool: 'andon', spot: 'lab' }]);
+      state.history = structuredClone(state.history);
+      for (const day of [2, 3])
+        state.history[day]!.ticks[4]!.events.push({
+          type: 'chat_posted', blockId: 'sato-test', owner: 'sato', interrupted,
+        });
+      return talk(state, ['ito']).concern;
+    };
+    expect(after(['ito'])).toBe('noisy');
+    expect(after(['tanaka'])).not.toBe('noisy');
+  });
+
+  test('札が古いかどうかは、最後に見たときの様子で考える', () => {
+    // 自分の席の横にあれば、「前を通らない」とは言わない
+    const state = quietFriday([board('itdesk')]);
+    const look = (about: MemberId, day: number) => ({
+      spot: 'itdesk' as const, about, blockId: null, updatedAt: { day, tick: 1 },
+    });
+    const after = (...looks: ReturnType<typeof look>[]) =>
+      talk(state, ['ito'], { ...forEachMember(() => []), ito: looks }).concern;
+    // このあとで本人たちが書き直していても、見たときに古ければ、古いと感じる
+    for (const card of Object.values(state.tools.kanban[0]!.cards))
+      if (card) card.updatedAt = { day: 5, tick: 6 };
+    expect(after(look('sato', 2), look('suzuki', 3))).toBe('board_stale');
+    expect(after(look('sato', 2), look('suzuki', 4))).not.toBe('board_stale');
+    expect(after(look('sato', 2), look('suzuki', 3), look('suzuki', 5))).not.toBe('board_stale');
+  });
+
+  test('今ある場のほかに思いつかなくても、気になっていることは話す', () => {
+    const state = quietFriday([board('line'), CHAT]);
+    addOpenBlock(state, 'sato', 'tanaka', { noticed: true, unsaid: true });
+    const note = talk(state, ['sato']);
+    expect(note).toEqual({ concern: 'silent', about: null, wish: null });
+    expect(retroWords(note)).toEqual({
+      issue: '困っていても、なかなか言い出せませんでした',
+      wish: { label: '導入したいツール', text: '今ある場のほかには、思いつきません' },
+    });
   });
 
   test('前の金曜に出た課題より、まだ出ていない課題を先にする', () => {

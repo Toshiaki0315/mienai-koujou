@@ -22,9 +22,7 @@ function activityOf(state: GameState, member: MemberId): Activity {
 }
 
 /** 手順6 */
-function record({ state, rng, passed, events }: Hour): Omit<TickLog, 'workLeft'> {
-  // ふりかえりの1時間は、全員が会議室にいる
-  const isAtDesk = !events.some((e) => e.type === 'retro_held');
+function record({ state, rng, passed, events, isRetro }: Hour): Omit<TickLog, 'workLeft'> {
   return {
     members: forEachMember((member) => {
       const activity = activityOf(state, member);
@@ -32,7 +30,7 @@ function record({ state, rng, passed, events }: Hour): Omit<TickLog, 'workLeft'>
       const standsUp = chance(rng, activity === 'stuck' ? stuck : other);
       return {
         activity,
-        stoodUp: standsUp && isAtDesk && !isAway(state, member),
+        stoodUp: standsUp && !isRetro && !isAway(state, member),
         passed: passed[member],
         trustLevel: trustLevelOf(state.members[member].trust),
       };
@@ -51,7 +49,7 @@ function record({ state, rng, passed, events }: Hour): Omit<TickLog, 'workLeft'>
   };
 }
 
-/** 夕方 */
+/** 夕方。失った時間は次の日の作業から引くので、10日目の分は、間に合うかどうかに響かない（SPEC.md 4.3） */
 function closeDay(today: Today): void {
   const { state } = today;
   for (const member of MEMBERS) {
@@ -124,15 +122,18 @@ export function playDay(
       now: { day, tick },
       passed: forEachMember(() => []),
       events: [],
+      isRetro: tick === BALANCE.retro.tick && state.tools.retro,
     };
     if (tick === 0) stopCutOffHelps(hour);
     if (tick === 0 && state.tools.standup) holdMeeting(hour, 'standup');
     if (tick === BALANCE.evening.tick && state.tools.evening) holdMeeting(hour, 'evening');
-    if (tick === BALANCE.retro.tick && state.tools.retro) holdRetro(hour);
-    else if (BALANCE.walkTicks.some((t) => t === tick)) walk(hour);
-    ringAndon(hour);
-    postToChat(hour);
-    goHelp(hour);
+    if (hour.isRetro) holdRetro(hour);
+    else {
+      if (BALANCE.walkTicks.some((t) => t === tick)) walk(hour);
+      ringAndon(hour);
+      postToChat(hour);
+      goHelp(hour);
+    }
     const log = record(hour);
     countTroubledHour(hour);
     spendHour(hour);

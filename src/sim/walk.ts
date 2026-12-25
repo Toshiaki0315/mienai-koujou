@@ -73,7 +73,12 @@ function readCard(hour: Hour, board: Board, viewer: MemberId, about: MemberId): 
       !isOldNews(c.blockId) &&
       !isOldNews(card.blockId),
   );
-  hour.seen[viewer].push({ spot: board.spot, about, blockId: card.blockId });
+  hour.seen[viewer].push({
+    spot: board.spot,
+    about,
+    blockId: card.blockId,
+    updatedAt: { ...card.updatedAt },
+  });
   const pair = `${viewer}-${about}`;
   if (differs && !hour.puzzled.has(pair)) {
     hour.puzzled.add(pair);

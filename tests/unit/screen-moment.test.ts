@@ -27,7 +27,7 @@ const PLAYED: { log: DayLog; script: DayScript; meetings: { from: number; to: nu
     const view = publicDay(state, log.day);
     // 会やふりかえりで、席を離れているあいだ
     const meetings = view.hours.flatMap(({ meeting, retro }, tick) =>
-      meeting ? [{ from: tick, to: tick + 0.8 }] : retro ? [{ from: tick, to: tick + 0.91 }] : [],
+      meeting ? [{ from: tick, to: tick + 0.8 }] : retro ? [{ from: tick, to: tick + 0.9 }] : [],
     );
     return { log, script: writeScript(view), meetings };
   }),

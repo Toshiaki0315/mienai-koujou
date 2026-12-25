@@ -58,6 +58,8 @@ describe('朝会の長さ', () => {
       blockId: 'suzuki-test',
       owner: 'suzuki',
       helper: 'sato',
+      // 朝会で気づいたばかりなので、助けに行く人にも、今からと伝わる
+      troubledSince: { day: 1, tick: 0 },
     });
   });
 });

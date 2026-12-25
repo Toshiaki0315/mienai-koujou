@@ -5,7 +5,15 @@ import type { MemberId, MorningAction, SpotId, SpotTool, ToolId } from '../sim/t
 import { setWho } from './colors';
 import { button, el } from './dom';
 import type { BoardView } from './evening';
-import { isSamePick, picksFor, VERB_LABEL, type Choosing, type Pick } from './morning';
+import {
+  isSamePick,
+  needsSpot,
+  pickKey,
+  picksFor,
+  VERB_LABEL,
+  type Choosing,
+  type Pick,
+} from './morning';
 import type { HeldRetro, PublicCard, PublicTools } from './public-day';
 import type { RecordLine } from './script';
 import {
@@ -121,6 +129,8 @@ export interface Chooser extends Choosing {
   picking: Pick | null;
   /** まだ操作を足せるか */
   hasRoom: boolean;
+  /** 説明を開いてある場。一覧を作り直しても、開いたままにする */
+  opened: Set<ToolId>;
   onChoose(pick: Pick): void;
   /** 場所の行に触れているあいだ、床の上のその場所を示す。離れたら null */
   onPoint(spot: SpotId | null): void;
@@ -143,7 +153,7 @@ export function toolChooser(chooser: Chooser): HTMLElement {
 
 function toolItem(
   { id, note, how, cost }: (typeof TOOLS)[number],
-  { day, tools, chosen, picking, hasRoom, onChoose, onPoint }: Chooser,
+  { day, tools, chosen, picking, hasRoom, opened, onChoose, onPoint }: Chooser,
 ): HTMLElement {
   const verbButton = (pick: Pick) => {
     const { tool, verb, from } = pick;
@@ -153,7 +163,9 @@ function toolItem(
     const node = button(label, () => onChoose(pick));
     const where = from ? `${SPOT_NAME[from]}の` : '';
     node.setAttribute('aria-label', `${where}${TOOL_NAME[tool]}を${label}`);
-    node.setAttribute('aria-pressed', String(isSamePick(picking, pick)));
+    node.dataset.pick = pickKey(pick);
+    // 押したまま場所を選ぶボタンだけに付ける。ほかのボタンは、押せばその場で決まる
+    if (needsSpot(pick)) node.setAttribute('aria-pressed', String(isSamePick(picking, pick)));
     node.disabled = !hasRoom;
     return node;
   };
@@ -170,6 +182,8 @@ function toolItem(
   name.append(el('b', '', TOOL_NAME[id]));
   const about = el('details', 'tool-note');
   about.append(el('summary', '', note), el('p', '', how), el('p', '', `手間：${cost}`));
+  about.open = opened.has(id);
+  about.addEventListener('toggle', () => (about.open ? opened.add(id) : opened.delete(id)));
   const item = el('li');
   if (!isSpotTool(id)) {
     if (tools[id]) name.append(el('span', '', whenAndWhere(tools, id)));
@@ -182,6 +196,8 @@ function toolItem(
           ? '今朝から'
           : '今朝でやめます';
     item.append(name, verbs(picks, why), about);
+    if (id === 'retro' && day === BALANCE.days)
+      item.append(el('p', 'note', '最後の金曜なので、考えたことを試せる日は、もうありません'));
     return item;
   }
 

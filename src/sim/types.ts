@@ -116,6 +116,8 @@ export interface Block {
   stuckHours: number;
   /** 本人が気づいているか */
   noticed: boolean;
+  /** 本人が気づいた時刻。助けに来た人に「いつから困っていたか」を話すときに使う */
+  noticedAt: Moment | null;
   /** あんどんを鳴らして、解ける人が気づいたか。気づかれたら、同じ詰まりではもう鳴らさない */
   rung: boolean;
   /** 本人が気づいたうえで、最後に「順調」とした、またはあんどんを鳴らさなかった */
@@ -172,7 +174,10 @@ export interface Wish {
   how: 'start' | 'move' | 'reduce';
 }
 
-/** ふりかえりで、全員で考えたこと。気になることが出なければ、どれも null */
+/**
+ * ふりかえりで、全員で考えたこと。気になることが出なければ、どれも null。
+ * 気になることはあっても、今ある場のほかに思いつかなければ、wish だけが null
+ */
 export interface RetroNote {
   /** 課題 */
   concern: ConcernId | null;
@@ -194,13 +199,21 @@ export type SimEvent =
   /** 会で、別のボードにもう書いたので、中身は話さなかった */
   | { type: 'said_elsewhere'; blockId: string; owner: MemberId }
   | ({ type: 'card_updated'; member: MemberId; spot: SpotId } & Omit<BoardCard, 'updatedAt'>)
-  | { type: 'andon_rung'; blockId: string; owner: MemberId; spot: SpotId }
-  | { type: 'chat_posted'; blockId: string; owner: MemberId }
+  /** interrupted は、気づいて手を止めた人。もう知っている困りごとでも、手は止まる */
+  | { type: 'andon_rung'; blockId: string; owner: MemberId; spot: SpotId; interrupted: MemberId[] }
+  | { type: 'chat_posted'; blockId: string; owner: MemberId; interrupted: MemberId[] }
   /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
   /** ふりかえりを開き、全員で課題と導入したい場を考えた */
   | { type: 'retro_held'; note: RetroNote }
-  | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
+  /** troubledSince は、助けに行った人が相手から聞いた、いつから困っていたか */
+  | {
+      type: 'help_started';
+      blockId: string;
+      owner: MemberId;
+      helper: MemberId;
+      troubledSince: Moment;
+    }
   /** どちらかが出張して離れ、前の日からの助け合いが途切れた */
   | { type: 'help_cut_off'; blockId: string; owner: MemberId; helper: MemberId }
   | { type: 'solved'; blockId: string; owner: MemberId; by: 'help' | 'alone' }

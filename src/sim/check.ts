@@ -13,7 +13,10 @@ export const wasOpenAt = (block: Block, now: Moment) =>
   isBefore(block.startedAt, now) &&
   !(block.solvedAt && isBefore(block.solvedAt, now));
 
-/** 直前に進めた日の、その時間の様子を近くで確かめる。1日1人まで。手間と信頼は翌朝から効く */
+/**
+ * 直前に進めた日の、その時間の様子を近くで確かめる。1日1人まで。手間と信頼は翌朝から効く。
+ * 10日目の昼にも確かめられるので、day が進み終えていても止めない。手を加えた日には数える（SPEC.md 4.4）
+ */
 export function checkMember(
   state: GameState,
   member: MemberId,

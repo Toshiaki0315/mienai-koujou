@@ -41,13 +41,18 @@ function scrambleReality(state: GameState): GameState {
       tick.events.unshift({ type: 'noticed', blockId: 'sato-1', owner: 'sato' });
       tick.events.unshift({ type: 'block_started', blockId: 'sato-1', owner: 'sato' });
       tick.events.unshift({ type: 'card_done', member: 'suzuki', card: 3 });
+      // 誰が手を止めたかと、助けに来た人が何を聞いたかも、昼には出さない
+      for (const e of tick.events) {
+        if (e.type === 'andon_rung' || e.type === 'chat_posted') e.interrupted = ['ito'];
+        if (e.type === 'help_started') e.troubledSince = { day: 1, tick: 0 };
+      }
     }
   }
   for (const m of MEMBERS) {
     fake.members[m].trust = 1;
     fake.members[m].cardsDone = 0;
   }
-  for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null });
+  for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null, noticedAt: null });
   for (const board of fake.tools.kanban) board.freshness = 0.2;
   if (fake.tools.chat) fake.tools.chat.attention = 0;
   return fake;

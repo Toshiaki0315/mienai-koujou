@@ -135,13 +135,15 @@ const CHANGE_WORDS = {
   reduce: { kanban: '1枚にまとめる', andon: '数を減らす', chat: 'やめてみる' },
 } as const;
 
-/** ふりかえりで考えたこと。wish は、導入したい場か、変えたい場。気になることが出なければ null */
+/** ふりかえりで考えたこと。wish は、導入したい場か、変えたい場。課題が出なければ null */
 export function retroWords({ concern, about, wish }: RetroNote): {
   issue: string;
   wish: { label: string; text: string } | null;
 } {
-  if (!concern || !wish) return { issue: '今は、とくに気になることはありません', wish: null };
+  if (!concern) return { issue: '今は、とくに気になることはありません', wish: null };
   const issue = CONCERN_WORDS[concern](about ? san(about) : '');
+  if (!wish)
+    return { issue, wish: { label: '導入したいツール', text: '今ある場のほかには、思いつきません' } };
   const name = TOOL_NAME[wish.tool];
   if (wish.how === 'start') return { issue, wish: { label: '導入したいツール', text: name } };
   const change = (CHANGE_WORDS[wish.how] as Partial<Record<ToolId, string>>)[wish.tool];

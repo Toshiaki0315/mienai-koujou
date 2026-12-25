@@ -2,7 +2,7 @@
 // 読む側は script.ts。
 
 import { BALANCE, forEachMember, MEMBERS, OWN_SPOT } from '../sim/balance';
-import type { MemberId, SpotId } from '../sim/types';
+import type { MemberId, RetroNote, SpotId } from '../sim/types';
 import {
   besideSeatOf,
   frontOf,
@@ -44,21 +44,18 @@ import { actionLabel, ELSEWHERE, retroWords, san, TOOL_NAME } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
-/**
- * ふりかえりは、会議室から戻る時間をとって、少し早めに終える。
- * あんどんは席を立つ前に鳴らし、助けに行くところに寄る前に、話し終える
- */
-const RETRO = { ring: 0.02, gathered: 0.14, noteTo: 0.58, talkTo: 0.74, back: 0.9 };
+/** ふりかえりは、会議室から戻る時間をとって、少し早めに終える。この時間には、ほかのことが起きない */
+const RETRO = { gathered: 0.14, noteTo: 0.58, talkTo: 0.74, back: 0.9 };
 const WALK = { backFirst: 0.22, fidget: 0.18, done: 0.92, doneIfHelp: 0.7 };
 const DESK = { back: 0.5, backToRing: 0.25, ring: 0.27 };
 /** 相手の席に着く時刻 */
-const HELP_ARRIVE = { meeting: 0.98, retro: 0.98, walk: 0.98, desk: 0.62 };
+const HELP_ARRIVE = { meeting: 0.98, walk: 0.98, desk: 0.62 };
 /** 歩き出してから着くまで。ここをゆっくり再生する */
 const HELP_TRAVEL = 0.18;
 /** 「！」が出てから歩き出すまでの間。気づいたことが伝わるように、一拍おく */
 const HELP_NOTICE = 0.1;
 /** 解けた合図が出る時刻。会のある時間は、2人が席に戻ってからにする */
-const SOLVED_AT = { usual: 0.72, meeting: 0.82, retro: 0.93 };
+const SOLVED_AT = { usual: 0.72, meeting: 0.82 };
 /** 場所の前で止まる長さ */
 const PAUSE = 0.07;
 /** 急がなくてよいときの速さ（マス毎時間） */
@@ -106,11 +103,10 @@ function fidgetPath(member: MemberId): Point[] {
 }
 
 /** その時間を、全員がどこで過ごすか */
-type HourKind = 'meeting' | 'retro' | 'walk' | 'desk';
+type HourKind = 'meeting' | 'walk' | 'desk';
 
 function kindOf(hour: PublicHour, tick: number): HourKind {
   if (hour.meeting) return 'meeting';
-  if (hour.retro) return 'retro';
   return WALK_TICKS.has(tick) ? 'walk' : 'desk';
 }
 
@@ -192,6 +188,10 @@ class ScriptWriter {
   }
 
   private writeHour(hour: PublicHour, tick: number): void {
+    if (hour.retro) {
+      this.holdRetro(hour.retro, tick);
+      return;
+    }
     const departures = find(hour, 'went_to_help');
     const now: Now = {
       tick,
@@ -203,7 +203,6 @@ class ScriptWriter {
       arrivals: new Map(),
     };
     if (now.kind === 'meeting') this.holdMeeting(now);
-    else if (now.kind === 'retro') this.holdRetro(now);
     else if (now.kind === 'walk') this.walkAround(now);
     else this.stayAtDesks(now);
 
@@ -240,14 +239,11 @@ class ScriptWriter {
     }
   }
 
-  private holdRetro(now: Now): void {
-    const { tick, hour } = now;
+  private holdRetro(note: RetroNote, tick: number): void {
     for (const m of this.present) {
       this.go(m, meetingPlace('meeting', m), tick, tick + RETRO.gathered);
-      // 助け合いに向かう2人は、会議室からそのまま動く
-      if (!leaves(now, m)) this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
+      this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
     }
-    const note = hour.retro!;
     const span = { from: tick + RETRO.gathered, to: tick + RETRO.noteTo };
     this.cues.push({ type: 'retro', ...span, note });
     this.slow.push({ ...span, seconds: RETRO_SECONDS });
@@ -321,7 +317,7 @@ class ScriptWriter {
       const from =
         kind === 'walk'
           ? (arrivals.get(member)?.get(spot) ?? tick)
-          : tick + { meeting: MEETING, retro: RETRO, desk: DESK }[kind].ring;
+          : tick + { meeting: MEETING, desk: DESK }[kind].ring;
       this.cues.push({ type: 'ring', from, to: from + RING_HOURS, member, spot });
       this.record(tick, from, `${san(member)}が、あんどんを鳴らした「${issue.text}」`);
     }
@@ -357,7 +353,7 @@ class ScriptWriter {
       this.cues.push({ type: 'alert', from, to: until, member: helper });
       this.slow.push({ from: leaveAt, to: until, seconds: HELP_SECONDS });
       this.highlights.push({ from, to: until, pair, strength: 1 });
-      const solvedAt = this.solvedTime(tick + BALANCE.helpHours - 1);
+      const solvedAt = this.solvedTime(this.lastHelpTick(tick));
       this.helps.push({ ...pair, from, to: Infinity, leaveAt, arriveAt: until, solvedAt });
       this.record(tick, from, `${san(helper)}が、${san(owner)}のところへ行った`);
     }
@@ -372,7 +368,7 @@ class ScriptWriter {
       this.cues.push({ type: 'alert', from, to, member: m });
     }
     this.highlights.push({ from, to, pair, strength: 0.6 });
-    const solvedAt = this.solvedTime(tick + BALANCE.helpHours - 1);
+    const solvedAt = this.solvedTime(this.lastHelpTick(tick));
     this.helps.push({ ...pair, from, to: Infinity, leaveAt: null, arriveAt: to, solvedAt });
     const text = this.view.away.includes(helper)
       ? `${san(helper)}が、出張先から${san(owner)}の相談に乗った`
@@ -400,11 +396,19 @@ class ScriptWriter {
     }
   }
 
+  /** tick の時間に始めた助け合いの、終わりの1時間。ふりかえりの時間は止まるので、数えない */
+  private lastHelpTick(tick: number): number {
+    let last = tick;
+    for (let left = BALANCE.helpHours - 1; left > 0; left--)
+      do last++;
+      while (this.view.hours[last]?.retro);
+    return last;
+  }
+
   /** その時間に解けるときの時刻。翌日の9時台なら、朝会があるかどうかで決める */
   private solvedTime(tick: number): number {
     const { hours, tools } = this.view;
     const hour = hours[tick];
-    if (hour?.retro) return tick + SOLVED_AT.retro;
     const hasMeeting = hour ? hour.meeting : tools.standup;
     return tick + SOLVED_AT[hasMeeting ? 'meeting' : 'usual'];
   }

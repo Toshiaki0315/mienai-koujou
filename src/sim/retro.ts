@@ -1,6 +1,7 @@
 // ふりかえりで、全員で考えること（SPEC.md 4.6）。
 // 1人ずつの意見は、本人が見たこと、聞いたこと、通った場所、待った時間だけで決める。
-// ほかの人の実態も、どこに置けばよいかも、ここでは見ない
+// ほかの人の実態も、どこに置けばよいかも、ここでは見ない。
+// 人から聞いたことや、見たときの札の様子は、そのときの記録（help_started、seen）から取る
 
 import { BALANCE, isSpotTool, MEMBERS, OWN_SPOT } from './balance';
 import { isAway } from './factory';
@@ -24,7 +25,7 @@ interface Speaker {
   past: readonly Happened[];
 }
 
-/** 気になっていること1つ。wishes は、入れたい場を、思いつく順に並べたもの */
+/** 気になっていること1つ。wishes は、入れたい場を、思いつく順に並べたもの。もうある場は、あとで除く */
 interface Concern {
   about?: MemberId;
   wishes: readonly Wish[];
@@ -81,11 +82,10 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
   /** 知らせに何度も手を止められた */
   noisy(speaker) {
     const { andon, chat } = speaker.hour.state.tools;
-    const heard = find(speaker, 'learned').filter(
-      (e) =>
-        e.member === speaker.me && (e.by === 'andon' || e.by === 'chat') && isRecent(speaker, e.at),
+    const stops = [...find(speaker, 'andon_rung'), ...find(speaker, 'chat_posted')].filter(
+      (e) => e.interrupted.includes(speaker.me) && isRecent(speaker, e.at),
     );
-    if (andon.length + (chat ? 1 : 0) < 2 || heard.length < RULES.noisyTimes) return null;
+    if (andon.length + (chat ? 1 : 0) < 2 || stops.length < RULES.noisyTimes) return null;
     const fewer: Wish = { tool: andon.length ? 'andon' : 'chat', how: 'reduce' };
     return { wishes: [...start('standup', 'kanban'), fewer] };
   },
@@ -140,13 +140,14 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
       : null;
   },
 
-  /** 助けに行って、相手が前から困っていたと知った */
+  /** 助けに行って、相手から、前から困っていたと聞いた */
   late_news(speaker) {
-    const late = find(speaker, 'help_started').find(({ blockId, helper, at }) => {
-      if (helper !== speaker.me || !isRecent(speaker, at)) return false;
-      const noticed = find(speaker, 'noticed').find((e) => e.blockId === blockId);
-      return noticed && hourOf(at) - hourOf(noticed.at) >= RULES.lateHours;
-    });
+    const late = find(speaker, 'help_started').find(
+      ({ helper, at, troubledSince }) =>
+        helper === speaker.me &&
+        isRecent(speaker, at) &&
+        hourOf(at) - hourOf(troubledSince) >= RULES.lateHours,
+    );
     return late ? { about: late.owner, wishes: start('standup', 'kanban', 'evening') } : null;
   },
 
@@ -159,12 +160,11 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
       : null;
   },
 
-  /** 今日見た札が、古いままだった */
+  /** 今日見た札が、古いままだった。同じ札を何度か見ていれば、最後に見たときの様子で考える */
   board_stale({ hour, me }) {
-    const old = hour.state.tools.kanban.flatMap(({ spot, cards }) =>
-      hour.seen[me].filter(
-        (s) => s.spot === spot && hour.now.day - cards[s.about]!.updatedAt.day >= RULES.staleDays,
-      ),
+    const looks = new Map(hour.seen[me].map((s) => [`${s.spot}-${s.about}`, s]));
+    const old = [...looks.values()].filter(
+      (s) => hour.now.day - s.updatedAt.day >= RULES.staleDays,
     );
     return new Set(old.map((s) => s.about)).size >= RULES.staleCards
       ? { wishes: start('standup', 'evening') }
@@ -189,20 +189,27 @@ function isMissing({ hour }: Speaker, { tool, how }: Wish): boolean {
   return isSpotTool(tool) ? tools[tool].length === 0 : !tools[tool];
 }
 
-/** 1人が出す意見。いちばん気になっていることと、入れたい場 */
+/** 1人が出す意見。気になっていることと、入れたい場。今ある場のほかに思いつかなければ null */
 interface Opinion {
   concern: ConcernId;
   about: MemberId | null;
-  wish: Wish;
+  wish: Wish | null;
 }
 
-/** その人が、いま話せること。入れたい場を思いつかないことは、話に出さない */
-const opinionsOf = (speaker: Speaker): Opinion[] =>
-  ORDER.flatMap((concern) => {
+/**
+ * その人が、いま話せること。入れたい場を思いつくものを先に話す。
+ * どれも思いつかなければ、気になっていることだけを話す。困っているのに「何もない」とは言わない
+ */
+function opinionsOf(speaker: Speaker): Opinion[] {
+  const all = ORDER.flatMap((concern): Opinion[] => {
     const found = CONCERNS[concern](speaker);
-    const wish = found?.wishes.find((w) => isMissing(speaker, w));
-    return found && wish ? [{ concern, about: found.about ?? null, wish }] : [];
+    if (!found) return [];
+    const wish = found.wishes.find((w) => isMissing(speaker, w)) ?? null;
+    return [{ concern, about: found.about ?? null, wish }];
   });
+  const ready = all.filter((o) => o.wish);
+  return ready.length ? ready : all;
+}
 
 /** いちばん多くの人が挙げたもの。同じ人数なら、先に並んでいるもの */
 function mostCommon<T, K>(list: readonly T[], keyOf: (item: T) => K): K {
@@ -214,7 +221,8 @@ function mostCommon<T, K>(list: readonly T[], keyOf: (item: T) => K): K {
 /**
  * 集まった全員で、課題と、導入したい場を1つずつ考える。
  * 1人が1つずつ、いちばん気になっていることを出し、いちばん多くの人が挙げたものを選ぶ。
- * 言い出せるかは、会議室で開く会と同じ確率で決まる。前のふりかえりで出た課題より、まだ出ていないものを先にする
+ * 言い出せるかは、会議室で開く会の正直さで決まる。1人ずつ順に聞くので、口に出しやすさは掛けない。
+ * 前のふりかえりで出た課題より、まだ出ていないものを先にする
  */
 export function talkOver(hour: Hour, present: readonly MemberId[]): RetroNote {
   const { state, rng, now } = hour;
@@ -237,10 +245,9 @@ export function talkOver(hour: Hour, present: readonly MemberId[]): RetroNote {
   const concern = mostCommon(candidates, (o) => o.concern);
   const agreed = candidates.filter((o) => o.concern === concern);
   const about = mostCommon(agreed, (o) => o.about);
-  const wanted = mostCommon(agreed, ({ wish }) => `${wish.tool}-${wish.how}`);
-  return {
-    concern,
-    about,
-    wish: agreed.find(({ wish }) => `${wish.tool}-${wish.how}` === wanted)!.wish,
-  };
+  const wishes = agreed.flatMap((o) => o.wish ?? []);
+  if (!wishes.length) return { concern, about, wish: null };
+  const keyOf = ({ tool, how }: Wish) => `${tool}-${how}`;
+  const wanted = mostCommon(wishes, keyOf);
+  return { concern, about, wish: wishes.find((w) => keyOf(w) === wanted)! };
 }
