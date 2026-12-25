@@ -212,7 +212,7 @@ describe('ことば', () => {
       ...Object.values(CAUSE_LABEL),
       ...Object.values(OVERHEAD_LABEL),
       ...Object.values(QUESTION),
-      ...Object.values(RANK_SENTENCE),
+      ...Object.values(RANK_SENTENCE).map((say) => say(1)),
     ];
     for (const text of said) expect(text).not.toMatch(/せい|怠|サボ|ミス|悪い人|べき|信頼|鮮度|確率/);
   });
@@ -345,6 +345,6 @@ test('10日目まで進めた工場には、答え合わせも結果もそろう
     expect(state.history).toHaveLength(BALANCE.days);
     const total = addHidden(reviewWeek(state, 1).hidden, reviewWeek(state, 2).hidden);
     expect(QUESTION[longestCause(total)!]).toBeTruthy();
-    expect(RANK_SENTENCE[getResult(state).rank]).toBeTruthy();
+    expect(RANK_SENTENCE[getResult(state).rank](state.term)).toBeTruthy();
   }
 });

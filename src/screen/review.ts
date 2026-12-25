@@ -84,6 +84,9 @@ export interface Burndown {
 }
 
 export interface WeekReview {
+  /** 何期目か */
+  term: number;
+  /** その期の何週目か */
   week: Week;
   burndown: Burndown;
   /** その週の終わりに置いてあった場 */
@@ -236,6 +239,7 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
     sum(hours.map(({ tick }) => tick.hidden.filter((h) => causeOf(h) === cause).length));
   const overheadHours = (kind: OverheadKind) => sum(logs.map((log: DayLog) => log.overhead[kind]));
   return {
+    term: state.term,
     week,
     burndown: burndownUntil(state, week),
     tools: publicDay(state, logs.at(-1)!.day).tools,

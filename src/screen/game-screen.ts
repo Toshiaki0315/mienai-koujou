@@ -61,6 +61,8 @@ import {
   SPOT_NAME,
   TOOL_NAME,
   weekdayOf,
+  weekName,
+  weekOf,
 } from './words';
 
 /** 1日のうちの最後の時刻。これより先は、見せ場を見終わるための余韻 */
@@ -182,7 +184,7 @@ export class GameScreen {
     this.updateMorning();
     this.focusStart();
     if (view.incident && view.day === BALANCE.incident.day)
-      announceIncident(this.root, view.incident, () => this.focusStart());
+      announceIncident(this.root, view.incident, view.term, () => this.focusStart());
   }
 
   /** 1日を始めるボタンに戻す。操作を選び終えたら、すぐ始められるようにする */
@@ -449,7 +451,7 @@ export class GameScreen {
       }),
     );
     setText(this.remaining, `今日を入れて、あと${BALANCE.days - day + 1}日`);
-    setText(this.term, term === 1 ? '' : `第${term}期`);
+    setText(this.term, term === 1 ? '' : `第${term}期 ${weekName(term, weekOf(day))}`);
   }
 
   private showSituation(view: PublicSituation): void {

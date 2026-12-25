@@ -8,7 +8,7 @@ import { createRng } from '../../src/sim/rng';
 import type { GameState, MorningAction, SpotId } from '../../src/sim/types';
 import { NEXT_CHALLENGE } from '../../src/screen/briefing';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
-import { termRecord } from '../../src/screen/terms';
+import { termRecord } from '../../src/screen/weekly';
 import { assignIssues } from '../../src/screen/words';
 import { blankBoard, eventsOf, NONE, playActions, playDays, RETRO, SEEDS, STANDUP } from './helpers';
 import { play, REPAIR_AND_ANSWER } from './plays';

@@ -5,10 +5,12 @@ import { TOTAL_CARDS } from '../sim/balance';
 import type { DayLog, GameState } from '../sim/types';
 import { reviewWeek, totalOf, type Burndown, type Week } from './review';
 import { hoursLabel } from './review-words';
-import { actionLabel, san, weekdayOf, weekOf } from './words';
+import { actionLabel, san, weekdayOf, weekName, weekOf } from './words';
 
 /** 次に同じ工場を遊ぶときのために覚えておくもの */
 export interface PlayRecord {
+  /** 何期目か */
+  term: number;
   burndown: Burndown;
   /** 日ごとの、手を加えたこと。何もしなければ空 */
   days: readonly (readonly string[])[];
@@ -40,6 +42,7 @@ const touchesOf = ({ actions, check }: DayLog): string[] => [
 export function playRecord(state: GameState, week: Week): PlayRecord {
   const reviews = ([1, 2] as const).filter((w) => w <= week).map((w) => reviewWeek(state, w));
   return {
+    term: state.term,
     burndown: reviews.at(-1)!.burndown,
     days: state.history.filter((d) => weekOf(d.day) <= week).map(touchesOf),
     hidden: reviews.map((r) => totalOf(r.hidden)),
@@ -58,7 +61,7 @@ export function compare(now: PlayRecord, last: PlayRecord): Comparison {
   const say = (touches: readonly string[]) => touches.join('、') || '見守った';
   const days = now.days.flatMap((touches, i) =>
     touches.length || last.days[i]!.length
-      ? [row(`第${weekOf(i + 1)}週 ${weekdayOf(i + 1)}曜`, say(last.days[i]!), say(touches))]
+      ? [row(`${weekName(now.term, weekOf(i + 1))} ${weekdayOf(i + 1)}曜`, say(last.days[i]!), say(touches))]
       : [],
   );
   const cards = ({ burndown }: PlayRecord) =>
@@ -67,7 +70,7 @@ export function compare(now: PlayRecord, last: PlayRecord): Comparison {
     days,
     results: [
       ...now.hidden.map((hours, i) =>
-        row(`第${i + 1}週の見えなかった時間`, hoursLabel(last.hidden[i]!), hoursLabel(hours)),
+        row(`${weekName(now.term, i + 1)}の見えなかった時間`, hoursLabel(last.hidden[i]!), hoursLabel(hours)),
       ),
       row('終わったカード', cards(last), cards(now)),
     ],

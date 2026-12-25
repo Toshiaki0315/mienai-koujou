@@ -17,7 +17,7 @@ import {
   type Week,
   type WeekReview,
 } from './review';
-import { CLOCK_HOURS, hourLabel, san, weekdayOf, weekOf } from './words';
+import { CLOCK_HOURS, hourLabel, san, weekdayOf, weekName, weekOf } from './words';
 
 export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
   work: '作業',
@@ -198,9 +198,10 @@ export function challengeSentence(review: WeekReview, challenge: ChallengeId): s
   const measured = goals
     .map((g) => `${GOAL_LABEL[g.kind]}は${hoursLabel(g.hours)}（めやすは${g.limit}時間以下）`)
     .join('、');
+  const lastWeek = weekName(review.term, 2);
   if (review.week === 2)
-    return `第2週の${measured}。${isSolved(goals) ? '課題は、解決しました' : '課題は、まだ残っています'}`;
-  return `第1週の${measured}。${isSolved(goals) ? 'この調子を、第2週も続けられれば解決です' : '第2週に、めやすまで減らせれば解決です'}`;
+    return `${lastWeek}の${measured}。${isSolved(goals) ? '課題は、解決しました' : '課題は、まだ残っています'}`;
+  return `${weekName(review.term, 1)}の${measured}。${isSolved(goals) ? `この調子を、${lastWeek}も続けられれば解決です` : `${lastWeek}に、めやすまで減らせれば解決です`}`;
 }
 
 export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {
@@ -209,12 +210,13 @@ export const END_LABEL: Readonly<Record<Trouble['end'], string>> = {
   open: 'まだ解けていない',
 };
 
-export const RANK_SENTENCE: Readonly<Record<GameResult['rank'], string>> = {
-  S: '稼働開始に間に合いました。第2週は、ほとんど手を加えなくても、チームで進んでいました。',
-  A: '稼働開始に間に合いました。見守った日にも、助け合いが続いていました。',
-  B: '稼働開始に間に合いました。',
-  C: '稼働開始まで、あと少しでした。',
-  D: '稼働開始には、まだ遠いところで10日間が終わりました。',
+export const RANK_SENTENCE: Readonly<Record<GameResult['rank'], (term: number) => string>> = {
+  S: (term) =>
+    `稼働開始に間に合いました。${weekName(term, 2)}は、ほとんど手を加えなくても、チームで進んでいました。`,
+  A: () => '稼働開始に間に合いました。見守った日にも、助け合いが続いていました。',
+  B: () => '稼働開始に間に合いました。',
+  C: () => '稼働開始まで、あと少しでした。',
+  D: () => '稼働開始には、まだ遠いところで10日間が終わりました。',
 };
 
 /** 現場に持ち帰る問い（SPEC.md 7.7） */

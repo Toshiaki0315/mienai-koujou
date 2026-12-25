@@ -46,14 +46,13 @@ import {
   sinceLabel,
 } from './review-words';
 import { hasReached, stepText } from './trace';
-import { MEMBER_NAME, san, TOOL_NAME, weekdayOf } from './words';
+import { weekChange } from './weekly';
+import { MEMBER_NAME, san, TOOL_NAME, weekdayOf, weekName } from './words';
 
 const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 
 /** 答え合わせに添えるもの */
 export interface ReviewContext {
-  /** 何期目か */
-  term: number;
   challenge: ChallengeId;
   /** 金曜の夕方に選んだ見立て */
   guess: Guess;
@@ -63,7 +62,7 @@ export interface ReviewContext {
   plays: { now: PlayRecord; last: PlayRecord } | null;
 }
 
-/** before は先週の答え合わせ。1週目なら null */
+/** before は先週の答え合わせ。続けて遊んでいれば、前の期の最後の週。初めの週なら null */
 export function reviewScreen(
   review: WeekReview,
   context: ReviewContext,
@@ -71,7 +70,7 @@ export function reviewScreen(
   nextLabel: string,
   onNext: () => void,
 ): HTMLElement {
-  const { week } = review;
+  const { term, week } = review;
   const root = el('main', 'review');
   const caption = el('p', 'caption');
   caption.setAttribute('aria-live', 'polite');
@@ -88,7 +87,8 @@ export function reviewScreen(
   const next = primaryButton(nextLabel, onNext);
   after.append(
     findings(review, context),
-    burndownChart(review.burndown, context.plays?.last.burndown ?? null),
+    ...(before && term > 1 ? [weekChange(before, review)] : []),
+    burndownChart(review, context.plays?.last.burndown ?? null),
     ...(context.plays ? [changes(context.plays)] : []),
     totals(review, before),
     troubleList(review.troubles, week),
@@ -101,7 +101,7 @@ export function reviewScreen(
   const header = el('header', 'review-head');
   header.append(
     el('h1', '', '答え合わせ'),
-    el('p', '', `第${week}週の、本当の動きです。止まっていたことは、解ける人に見えていたでしょうか。`),
+    el('p', '', `${weekName(term, week)}の、本当の動きです。止まっていたことは、解ける人に見えていたでしょうか。`),
   );
   root.append(header, legend(), chart, caption, skip, after);
 
@@ -157,7 +157,7 @@ export function reviewScreen(
 }
 
 /** 見立ての答えと、工場の課題の様子 */
-function findings(review: WeekReview, { term, challenge, guess, clues }: ReviewContext): HTMLElement {
+function findings(review: WeekReview, { challenge, guess, clues }: ReviewContext): HTMLElement {
   const node = el('section', 'findings');
   const row = (label: string, title: string, text: string) => {
     const item = el('div');
@@ -173,7 +173,7 @@ function findings(review: WeekReview, { term, challenge, guess, clues }: ReviewC
   guessed.append(clueTable(review, guess, clues));
   node.append(
     guessed,
-    row('工場の課題', challengeWords(challenge, term).title, challengeSentence(review, challenge)),
+    row('工場の課題', challengeWords(challenge, review.term).title, challengeSentence(review, challenge)),
   );
   return node;
 }

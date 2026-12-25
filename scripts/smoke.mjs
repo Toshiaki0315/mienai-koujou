@@ -137,18 +137,18 @@ async function play({ width, height, calm, seed, plan }) {
       );
       await run(HELPERS);
       await fits('はじめの画面');
-      await playTerm(plan);
-      await expectTrue('1期目に、期の表が出ています', `!document.querySelector('.terms')`);
+      await playTerm(1, plan);
+      await expectTrue('1期目に、週ごとの移り変わりが出ています', `!document.querySelector('.week-log')`);
 
       // 続けると、次の期も最後まで遊べる
       await run(`press('この工場で続ける')`);
-      await expectTrue('次の期の始まりの画面が出ていません', `document.body.innerText.includes('第2期が始まります')`);
+      await expectTrue('次の期の始まりの画面が出ていません', `document.body.innerText.includes('第2期（第3週と第4週）が始まります')`);
       await fits('次の期の始まりの画面');
-      await playTerm({});
-      await expectTrue('これまでの期が並んでいません', `document.querySelectorAll('.terms tbody tr').length === 2`);
+      await playTerm(2, {});
+      await expectTrue('4週間の移り変わりが並んでいません', `document.querySelectorAll('.week-log li').length === 4`);
       await expectTrue('第3期へ進むボタンがありません', `!!find('第3期へ')`);
     };
-    const playTerm = async (plan) => {
+    const playTerm = async (term, plan) => {
       await run(`press('月曜の朝から始める')`);
 
       for (let day = 1; day <= 10; day++) {
@@ -195,7 +195,8 @@ async function play({ width, height, calm, seed, plan }) {
           );
         }
         await fits('答え合わせ');
-        await run(`press('${day === 5 ? '第2週の月曜' : '結果'}')`);
+        await expectTrue('先週からの変化が出るのは、2期目からです', `!!document.querySelector('.week-change') === ${term > 1}`);
+        await run(`press('${day === 5 ? `第${term * 2}週の月曜` : '結果'}')`);
       }
       await expectTrue('結果の画面が出ていません', `document.body.innerText.includes('10日間の結果')`);
       await fits('結果');

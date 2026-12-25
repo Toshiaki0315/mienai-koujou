@@ -63,9 +63,9 @@ describe('課題と出来事を、いつ見せるか', () => {
 
   test('課題のことばは、どれも違い、解決のめやすの数が入る', () => {
     expect(new Set(Object.values(CHALLENGE).map((c) => c.title)).size).toBe(5);
-    expect(goalSentence('empty')).toContain(`${BALANCE.challenge.hiddenLimit}時間以下`);
-    expect(goalSentence('empty')).not.toContain('あんどん');
-    expect(goalSentence('noisy')).toContain(`${BALANCE.challenge.andonLimit}時間以下`);
+    expect(goalSentence('empty', 1)).toContain(`${BALANCE.challenge.hiddenLimit}時間以下`);
+    expect(goalSentence('empty', 1)).not.toContain('あんどん');
+    expect(goalSentence('noisy', 1)).toContain(`${BALANCE.challenge.andonLimit}時間以下`);
   });
 });
 

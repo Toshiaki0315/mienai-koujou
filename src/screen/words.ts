@@ -81,6 +81,9 @@ export const san = (member: MemberId) => `${MEMBER_NAME[member]}さん`;
 export const weekdayOf = (day: number) => WEEKDAYS[(day - 1) % WEEKDAYS.length]!;
 /** 第何週か */
 export const weekOf = (day: number) => Math.ceil(day / BALANCE.daysPerWeek);
+/** 週の呼び方。week は期の中で何週目か。続けて遊ぶと、前の期から通しで数える */
+export const weekName = (term: number, week: number) =>
+  `第${(term - 1) * weekOf(BALANCE.days) + week}週`;
 export const hourLabel = (tick: number) => `${CLOCK_HOURS[tick]}時台`;
 export const momentLabel = ({ day, tick }: Moment) => `${weekdayOf(day)}曜 ${hourLabel(tick)}`;
 

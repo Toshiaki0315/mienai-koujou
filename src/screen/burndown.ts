@@ -5,9 +5,9 @@
 
 import { BALANCE, MEMBERS, TOTAL_CARDS } from '../sim/balance';
 import { button, el, setText } from './dom';
-import { PLAN_HOURS, planAt, type Burndown } from './review';
+import { PLAN_HOURS, planAt, type Burndown, type WeekReview } from './review';
 import { lastTimeSentence, paceSentence, workLabel } from './review-words';
-import { weekdayOf, weekOf } from './words';
+import { weekdayOf, weekName, weekOf } from './words';
 
 const GAME_HOURS = BALANCE.days * BALANCE.ticksPerDay;
 /** 目盛りの間隔（時間ぶん） */
@@ -32,7 +32,10 @@ const pointsOf = (left: readonly number[], y: (hours: number) => number) =>
   left.map((v, hour) => `${hour},${y(v)}`).join(' ');
 
 /** last は、前回同じ工場を遊んだときの、10日ぶんの残り。初めてなら null */
-export function burndownChart(burndown: Burndown, last: Burndown | null): HTMLElement {
+export function burndownChart(
+  { term, burndown }: Pick<WeekReview, 'term' | 'burndown'>,
+  last: Burndown | null,
+): HTMLElement {
   const { total, left, hidden, cardsDone } = burndown;
   const root = el('section', 'burndown');
   root.append(el('h2', '', '残りの仕事'), el('p', '', paceSentence(burndown)));
@@ -65,7 +68,7 @@ export function burndownChart(burndown: Burndown, last: Burndown | null): HTMLEl
     const leftOn = (of: Burndown) =>
       `${workLabel(of.left[hour]!)}（終わったカード ${of.cardsDone[day - 1]}/${TOTAL_CARDS}枚）`;
     return {
-      when: `第${weekOf(day)}週の${weekdayOf(day)}曜の夕方`,
+      when: `${weekName(term, weekOf(day))}の${weekdayOf(day)}曜の夕方`,
       left: `本当の残り ${leftOn(burndown)}`,
       ...(last && { last: `前回の残り ${leftOn(last)}` }),
       plan: `予定の残り ${workLabel(planAt(total, hour))}`,
@@ -133,7 +136,7 @@ export function burndownChart(burndown: Burndown, last: Burndown | null): HTMLEl
     el(
       'p',
       'note',
-      '予定は、1日の余裕をみて、第2週の木曜までに終える線です。本当の残りが横ばいのところでは、仕事が進んでいません。下の黒い山は、そのとき解ける人に見えていなかった困りごとの数です',
+      `予定は、1日の余裕をみて、${weekName(term, weekOf(BALANCE.days))}の木曜までに終える線です。本当の残りが横ばいのところでは、仕事が進んでいません。下の黒い山は、そのとき解ける人に見えていなかった困りごとの数です`,
     ),
   );
   return root;

@@ -6,7 +6,7 @@ import { barList } from './bars';
 import { challengeWords } from './briefing';
 import type { Guess } from './clues';
 import { button, el, primaryButton } from './dom';
-import { addHidden, longestCause, longestHidden, totalOf, type WeekReview } from './review';
+import { addHidden, longestCause, longestHidden, totalOf } from './review';
 import {
   CAUSE_LABEL,
   challengeSentence,
@@ -14,7 +14,8 @@ import {
   QUESTION,
   RANK_SENTENCE,
 } from './review-words';
-import { termTable, type TermRecord } from './terms';
+import { changeLabel, hiddenPerTrouble, weekLog, type TermRecord } from './weekly';
+import { weekName } from './words';
 
 export interface ResultHandlers {
   /** 同じ工場で、次の2週間へ進む */
@@ -34,11 +35,10 @@ export interface ResultContext {
 export function resultScreen(
   seed: number,
   result: GameResult,
-  weeks: readonly [WeekReview, WeekReview],
   { guesses, terms }: ResultContext,
   { onContinue, onSameFactory, onOtherFactory }: ResultHandlers,
 ): HTMLElement {
-  const { term, challenge, isSolved } = terms.at(-1)!;
+  const { term, challenge, isSolved, weeks } = terms.at(-1)!;
   const root = el('main', 'result');
   const rank = el('div', 'rank');
   const letter = el('p', 'rank-letter', result.rank);
@@ -46,7 +46,7 @@ export function resultScreen(
   const said = el('div');
   said.append(
     el('h1', '', `${term === 1 ? '' : `第${term}期、`}10日間の結果`),
-    el('p', '', RANK_SENTENCE[result.rank]),
+    el('p', '', RANK_SENTENCE[result.rank](term)),
     el('p', 'seed', `工場の番号：${seed}`),
   );
   rank.append(letter, said);
@@ -69,14 +69,27 @@ export function resultScreen(
     node.append(el('h2', '', label), body, el('p', 'note', note));
     return node;
   };
-  const hours = weeks.map((w) => totalOf(w.hidden));
-  const change = el('div', 'hidden-hours');
-  change.append(
-    barList(
-      hours.map((h, i) => ({ label: `第${i + 1}週`, hours: h, before: null })),
-      Math.max(...hours),
-    ),
-  );
+  const twoWeeks = () => {
+    const hours = weeks.map((w) => totalOf(w.hidden));
+    const change = el('div', 'hidden-hours');
+    change.append(
+      barList(
+        hours.map((h, i) => ({ label: weekName(term, i + 1), hours: h, before: null })),
+        Math.max(...hours),
+      ),
+    );
+    return stat('見えなかった時間', change, '解ける人が知らないまま過ぎた時間');
+  };
+  // 続けて遊んでいるときは、下の「週ごとの移り変わり」と同じものさしにそろえる
+  const sinceLastWeek = () => {
+    const [then, now] = [hiddenPerTrouble(weeks[0]), hiddenPerTrouble(weeks[1])];
+    const moved = then !== null && now !== null ? `。先週から ${changeLabel(then, now)}` : '';
+    return stat(
+      '見えなかった時間',
+      el('p', 'figure', now === null ? '困りごとなし' : hoursLabel(now)),
+      `${weekName(term, 2)}の、困りごと1件あたり${moved}`,
+    );
+  };
   stats.append(
     stat(
       '終わったカード',
@@ -88,10 +101,10 @@ export function resultScreen(
       el('p', 'figure', `${Math.round(result.selfRunRate * 100)}%`),
       '起きた困りごとのうち、あなたが何もしなかった日に、助け合いで解けた割合',
     ),
-    stat('見えなかった時間', change, '解ける人が知らないまま過ぎた時間'),
+    term === 1 ? twoWeeks() : sinceLastWeek(),
   );
   root.append(rank, task, stats);
-  if (terms.length > 1) root.append(termTable(terms));
+  if (terms.length > 1) root.append(weekLog(terms));
 
   const hidden = addHidden(weeks[0].hidden, weeks[1].hidden);
   const cause = longestCause(hidden);

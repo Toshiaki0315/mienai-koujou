@@ -5,7 +5,7 @@ import { BALANCE } from '../sim/balance';
 import type { ChallengeId, SpotId } from '../sim/types';
 import { el, primaryButton } from './dom';
 import type { PublicIncident, PublicSituation } from './public-day';
-import { san, SPOT_NAME, weekdayOf } from './words';
+import { san, SPOT_NAME, weekdayOf, weekName } from './words';
 
 interface Words {
   title: string;
@@ -72,10 +72,10 @@ export const challengeWords = (challenge: ChallengeId, term: number): Words =>
 const { hiddenLimit, andonLimit } = BALANCE.challenge;
 
 /** 解決のめやす */
-export const goalSentence = (challenge: ChallengeId): string =>
+export const goalSentence = (challenge: ChallengeId, term: number): string =>
   challenge === 'noisy'
-    ? `第2週の「見えなかった時間」を${hiddenLimit}時間以下に、あんどんで手が止まる時間を${andonLimit}時間以下にできれば、解決です`
-    : `第2週の「見えなかった時間」を、合わせて${hiddenLimit}時間以下にできれば、解決です`;
+    ? `${weekName(term, 2)}の「見えなかった時間」を${hiddenLimit}時間以下に、あんどんで手が止まる時間を${andonLimit}時間以下にできれば、解決です`
+    : `${weekName(term, 2)}の「見えなかった時間」を、合わせて${hiddenLimit}時間以下にできれば、解決です`;
 
 /** 共用の場所が使えなくなったわけ */
 const DETOUR: Readonly<Partial<Record<SpotId, string>>> = {
@@ -112,7 +112,7 @@ export function challengeCard(challenge: ChallengeId, term: number): HTMLElement
     el('p', 'kicker', term === 1 ? 'この工場の課題' : `第${term}期の課題`),
     el('h2', '', title),
     el('p', '', story),
-    el('p', 'note', goalSentence(challenge)),
+    el('p', 'note', goalSentence(challenge, term)),
   );
   return node;
 }
@@ -132,6 +132,7 @@ export function situationNotes({ term, challenge, incident }: PublicSituation): 
 export function announceIncident(
   parent: HTMLElement,
   incident: PublicIncident,
+  term: number,
   onClose: () => void,
 ): void {
   const { title, story } = incidentWords(incident);
@@ -141,7 +142,7 @@ export function announceIncident(
   dialog.setAttribute('aria-labelledby', heading.id);
   const buttons = el('div', 'buttons');
   buttons.append(primaryButton('わかりました', () => dialog.close()));
-  dialog.append(el('p', 'kicker', '第2週の知らせ'), heading, el('p', '', story), buttons);
+  dialog.append(el('p', 'kicker', `${weekName(term, 2)}の知らせ`), heading, el('p', '', story), buttons);
   dialog.addEventListener('close', () => {
     dialog.remove();
     onClose();

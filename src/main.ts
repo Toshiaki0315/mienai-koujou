@@ -13,8 +13,8 @@ import { reviewWeek, type Week } from './screen/review';
 import { reviewScreen } from './screen/review-screen';
 import { pickSeed, seedIn } from './screen/seed';
 import { prepareSound } from './screen/sound';
-import { termRecord, type TermRecord } from './screen/terms';
-import { weekdayOf } from './screen/words';
+import { termRecord, type TermRecord } from './screen/weekly';
+import { weekdayOf, weekName } from './screen/words';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const screen = new GameScreen();
@@ -58,7 +58,7 @@ function showNextTerm(state: GameState, terms: readonly TermRecord[]): void {
   const main = el('main', 'start');
   const start = primaryButton('月曜の朝から始める', () => play(state, terms));
   main.append(
-    el('h1', '', `第${term}期が始まります`),
+    el('h1', '', `第${term}期（${weekName(term, 1)}と${weekName(term, 2)}）が始まります`),
     el(
       'p',
       '',
@@ -125,7 +125,6 @@ function play(
         (_, i) => (week - 1) * BALANCE.daysPerWeek + i + 1,
       );
       return {
-        term,
         challenge,
         guess: guesses[week - 1]!,
         clues: weekClues(days.map((day) => publicDay(state, day))),
@@ -133,14 +132,15 @@ function play(
       };
     };
     if (state.day <= BALANCE.days) {
-      show(reviewScreen(first, contextOf(1), null, '第2週の月曜の朝へ', morning));
+      const lastWeek = before.at(-1)?.weeks[1] ?? null;
+      show(reviewScreen(first, contextOf(1), lastWeek, `${weekName(term, 2)}の月曜の朝へ`, morning));
       return;
     }
     const second = reviewWeek(state, 2);
     const terms = [...before, termRecord(state)];
     const result = () =>
       show(
-        resultScreen(seed, getResult(state), [first, second], { guesses, terms }, {
+        resultScreen(seed, getResult(state), { guesses, terms }, {
           onContinue: () => showNextTerm(startNextTerm(state), terms),
           onSameFactory: () => play(start, before, playRecord(state, 2)),
           // 課題が変わるので、はじめの画面から始める
