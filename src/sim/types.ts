@@ -11,7 +11,7 @@ export type MemberId = 'sato' | 'takahashi' | 'tanaka' | 'ito' | 'suzuki' | 'wat
 export type SpotTool = 'kanban' | 'andon';
 /** 場所のない場。朝会、夕会、チャット、進み具合表。始めるか、やめるかだけ */
 export type HabitTool = 'standup' | 'evening' | 'chat' | 'progress';
-/** 置ける「場」。ふりかえりは、開いた日に1回だけ行う */
+/** 置ける「場」。ふりかえりは、金曜にだけ開ける。開いた日に1回だけ行う */
 export type ToolId = SpotTool | HabitTool | 'retro';
 
 /** 場を置ける場所。entrance / corridor / tea は共用、line / itdesk / lab は各部署の席の横 */
@@ -27,7 +27,7 @@ export type MorningAction =
   /** from は今ある場所。2つ以上あるときは、どれのことかを必ず示す */
   | { type: 'move'; tool: SpotTool; spot: SpotId; from?: SpotId }
   | { type: 'remove'; tool: SpotTool | HabitTool; from?: SpotId }
-  /** 今日の終わりに、会議室でふりかえりを開く */
+  /** 今日の終わりに、会議室でふりかえりを開く。金曜だけ */
   | { type: 'hold'; tool: 'retro' };
 
 /** day は 1 から 10、tick は 0（9時台）から 7（17時台） */
@@ -153,7 +153,6 @@ export type HeardFrom =
 
 /** ふりかえりで話に出る、気になっていること（SPEC.md 4.6） */
 export type ConcernId =
-  | 'apart' // 相手が出張していて、相談できない
   | 'boards_differ' // ボードごとに違うことが書いてあって、迷った
   | 'noisy' // 知らせに何度も手を止められた
   | 'board_unseen' // かんばんの前を通らない
@@ -173,12 +172,13 @@ export interface Wish {
   how: 'start' | 'move' | 'reduce';
 }
 
-/** ふりかえりで、1人が話したこと。気になることがなければ、concern も wish も null */
-export interface Voice {
-  member: MemberId;
+/** ふりかえりで、全員で考えたこと。気になることが出なければ、どれも null */
+export interface RetroNote {
+  /** 課題 */
   concern: ConcernId | null;
   /** 話に出てくる人 */
   about: MemberId | null;
+  /** 導入したい場か、変えたい場 */
   wish: Wish | null;
 }
 
@@ -198,8 +198,8 @@ export type SimEvent =
   | { type: 'chat_posted'; blockId: string; owner: MemberId }
   /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
-  /** ふりかえりを開き、1人の話を聞いた */
-  | { type: 'retro_held'; voice: Voice }
+  /** ふりかえりを開き、全員で課題と導入したい場を考えた */
+  | { type: 'retro_held'; note: RetroNote }
   | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
   /** どちらかが出張して離れ、前の日からの助け合いが途切れた */
   | { type: 'help_cut_off'; blockId: string; owner: MemberId; helper: MemberId }

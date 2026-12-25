@@ -65,7 +65,7 @@ const FIXES: Record<ChallengeId, Plan> = {
   unread: { 1: STANDUP, 2: moveTo(1) },
   scattered: { 1: STANDUP, 2: gatherBoards, 3: gatherBoards },
   noisy: { 1: STANDUP, 2: board, 3: dropAndon, 4: dropAndon, 5: dropAndon },
-  quiet: { 1: RETRO, 2: board },
+  quiet: { 2: board },
 };
 
 /** 2週目の出来事に応える */
@@ -143,10 +143,10 @@ describe('あとから足した場', () => {
     expect(more).toBeGreaterThanOrEqual(0.1);
   });
 
-  test('ふりかえりは、1回なら大きくは遅れない。毎日開くと間に合わない', () => {
-    expect(onTime({ 1: STANDUP, 2: board, 3: RETRO })).toBeGreaterThanOrEqual(0.68);
-    const everyDay = Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10].map((day) => [day, RETRO]));
-    expect(onTime({ 1: STANDUP, 2: board, ...everyDay })).toBeLessThanOrEqual(0.2);
+  test('金曜のふりかえりは、開いても大きくは遅れない。それだけでは間に合わない', () => {
+    expect(onTime({ 1: STANDUP, 2: board, 5: RETRO })).toBeGreaterThanOrEqual(0.68);
+    expect(onTime({ 1: STANDUP, 2: board, 5: RETRO, 10: RETRO })).toBeGreaterThanOrEqual(0.55);
+    expect(onTime({ 5: RETRO, 10: RETRO })).toBeLessThanOrEqual(0.05);
   });
 
   test('朝会で言い出せなかった人も、同じ日にあんどんなら鳴らせる', () => {

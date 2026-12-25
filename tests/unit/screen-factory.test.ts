@@ -97,8 +97,8 @@ describe('出張中の昼', () => {
       for (const { helper, owner, arriveAt, solvedAt } of remote) {
         const here = isAway(helper) ? owner : helper;
         const middle = (arriveAt + Math.min(solvedAt, BALANCE.ticksPerDay)) / 2;
-        const { meeting, voice } = view.hours[Math.floor(middle)]!;
-        if (!meeting && !voice)
+        const { meeting, retro } = view.hours[Math.floor(middle)]!;
+        if (!meeting && !retro)
           expect(poseAt(script, here, middle).point).toEqual(SEAT[here]);
       }
     }

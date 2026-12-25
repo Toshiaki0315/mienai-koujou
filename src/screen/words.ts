@@ -9,9 +9,9 @@ import type {
   Moment,
   Mood,
   MorningAction,
+  RetroNote,
   SpotId,
   ToolId,
-  Voice,
 } from '../sim/types';
 
 export const MEMBER_NAME: Readonly<Record<MemberId, string>> = {
@@ -113,12 +113,11 @@ export const actionLabel = (action: MorningAction): string | null =>
 export const actionPlan = (action: MorningAction): string | null =>
   actionWords(action)?.will ?? null;
 
-/** ふりかえりで話す課題。about は、話に出てくる人 */
+/** ふりかえりで挙がる課題。about は、話に出てくる人 */
 const CONCERN_WORDS: Readonly<Record<ConcernId, (about: string) => string>> = {
-  apart: (about) => `${about}が出張中で、話の続きができずにいます`,
   boards_differ: () => 'ボードごとに書いてあることが違って、迷いました',
   noisy: () => '知らせのたびに手が止まって、なかなか作業に戻れません',
-  board_unseen: () => 'かんばんの前を通らないので、書いてあることに気づけません',
+  board_unseen: () => 'かんばんの前を通らない人がいて、書いてあることに気づけていません',
   no_place: () => '困ったときに、それを出す場がありませんでした',
   silent: () => '困っていても、なかなか言い出せませんでした',
   unnoticed: () => '作業が止まっていることに、自分でもしばらく気づきませんでした',
@@ -136,8 +135,8 @@ const CHANGE_WORDS = {
   reduce: { kanban: '1枚にまとめる', andon: '数を減らす', chat: 'やめてみる' },
 } as const;
 
-/** ふりかえりで聞いた話。wish は、入れたい場か、変えたい場。気になることがなければ null */
-export function voiceWords({ concern, about, wish }: Voice): {
+/** ふりかえりで考えたこと。wish は、導入したい場か、変えたい場。気になることが出なければ null */
+export function retroWords({ concern, about, wish }: RetroNote): {
   issue: string;
   wish: { label: string; text: string } | null;
 } {

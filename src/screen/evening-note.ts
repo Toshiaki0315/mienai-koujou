@@ -1,6 +1,6 @@
 // 夕方のひとこと（SPEC.md 7.5）。昼の画面に出た助け合いだけを数える
 
-import { BALANCE, DEPT, MEMBERS } from '../sim/balance';
+import { DEPT, MEMBERS } from '../sim/balance';
 import { solvedIn, type HelpPair, type PublicDay } from './public-day';
 import { DEPT_NAME } from './words';
 
@@ -42,6 +42,3 @@ export function eveningNote({ hours, solvedBefore, operated }: PublicDay): Eveni
     return `これまでに、合わせて${before.length + count}件が助け合いで解けています`;
   }
 }
-
-/** 見立ては、答え合わせの直前の夕方に聞く */
-export const isGuessDay = (day: number) => day % BALANCE.daysPerWeek === 0;

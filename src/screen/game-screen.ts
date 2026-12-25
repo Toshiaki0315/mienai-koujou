@@ -1,7 +1,7 @@
 // 朝、昼、夕方を通して使う画面（SPEC.md 7.1 から 7.5）。
 // 受け取るのは、見せてよい形にしたものだけ。結果を計算したり変えたりはしない。
 
-import { BALANCE, forEachMember, MEMBERS } from '../sim/balance';
+import { BALANCE, forEachMember, isFriday, MEMBERS } from '../sim/balance';
 import type { CheckReport, MemberId, MorningAction, SpotId } from '../sim/types';
 import { announceIncident, situationNotes } from './briefing';
 import { openCheckDialog } from './check-dialog';
@@ -9,7 +9,7 @@ import { describeCheck } from './check-words';
 import { button, el, primaryButton, setText } from './dom';
 import { moodCalendar } from './mood-calendar';
 import { footprintsOf, withFades, type BoardView } from './evening';
-import { eveningNote, isGuessDay } from './evening-note';
+import { eveningNote } from './evening-note';
 import { NO_GUESS, type Guess } from './clues';
 import { guessPanel } from './guess';
 import { cameraAt } from './camera';
@@ -46,7 +46,7 @@ import {
   type DayScript,
   type Pose,
 } from './script';
-import { boardSections, recordItem, section, toolChooser, toolList, voiceNote } from './side';
+import { boardSections, recordItem, section, retroSummary, toolChooser, toolList } from './side';
 import { playNoticeSound, playSolvedSound } from './sound';
 import { Stage } from './stage';
 import { writeScript } from './write-script';
@@ -183,10 +183,11 @@ export class GameScreen {
     };
 
     this.tools.replaceChildren(
-      ...(view.heard ? [voiceNote(view.heard, view.day)] : []),
+      ...(view.lastRetro ? [retroSummary(view.lastRetro, view.day)] : []),
       section(
         left ? `今朝の場（あと${left}つ変えられます）` : '今朝の場（変えられるのは、ここまでです）',
         toolChooser({
+          day: view.day,
           tools,
           chosen: actions,
           picking,
@@ -385,20 +386,20 @@ export class GameScreen {
     const { count, text } = eveningNote(view);
     const note = el('p', 'evening-note');
     note.append(el('b', '', `今日の助け合い　${count}件`), text);
-    const voice = view.hours.find((h) => h.voice)?.voice;
-    const isFriday = isGuessDay(view.day);
+    const retro = view.hours.find((h) => h.retro)?.retro;
+    const isLastOfWeek = isFriday(view.day);
     const panel = guessPanel((chosen) => (guess = chosen));
     this.controls.replaceChildren(
-      ...(isFriday ? [panel] : []),
+      ...(isLastOfWeek ? [panel] : []),
       next,
       note,
       el('p', 'hint', '足あと1つが、その場所の前を1回通ったしるしです'),
-      ...(voice ? [voiceNote({ day: view.day, voice }, view.day)] : []),
-      ...(isFriday ? [moodCalendar(view.moods, view.day)] : []),
+      ...(retro ? [retroSummary({ day: view.day, note: retro }, view.day)] : []),
+      ...(isLastOfWeek ? [moodCalendar(view.moods, view.day)] : []),
     );
     this.render();
     // 見立てを読み飛ばして進まないように、金曜は選ぶところから始める
-    (isFriday ? panel.querySelector('button')! : next).focus({ preventScroll: true });
+    (isLastOfWeek ? panel.querySelector('button')! : next).focus({ preventScroll: true });
   }
 
   // ---- 共通 ----
@@ -451,7 +452,7 @@ export class GameScreen {
     const boards = withFades(boardsAt(view, script, time), { day: view.day, tick });
     const cues = cuesAt(script, time);
     const speeches = cues.filter(
-      (c) => c.type === 'speech' || c.type === 'post' || c.type === 'voice',
+      (c) => c.type === 'speech' || c.type === 'post' || c.type === 'retro',
     );
     setText(this.clock, `${weekdayOf(view.day)}曜 ${isEvening ? '夕方' : hourLabel(tick)}`);
     const floor = { ...view.tools, ...EMPTY_FLOOR, boards, time };

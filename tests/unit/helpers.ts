@@ -115,16 +115,14 @@ export const CROWDED: Record<string, Record<number, Morning>> = {
     6: { type: 'place', tool: 'chat' },
     8: { type: 'remove', tool: 'andon', from: 'itdesk' },
   },
-  'ふりかえりを挟みながら、場を足して減らす': {
-    1: RETRO,
-    2: STANDUP,
+  '金曜にふりかえりを開きながら、場を足して減らす': {
+    1: STANDUP,
     3: { type: 'place', tool: 'kanban', spot: 'tea' },
-    4: RETRO,
-    5: { type: 'place', tool: 'chat' },
-    6: RETRO,
-    7: { type: 'remove', tool: 'chat' },
+    4: { type: 'place', tool: 'chat' },
+    5: RETRO,
+    6: { type: 'remove', tool: 'chat' },
     8: { type: 'move', tool: 'kanban', spot: 'meeting' },
-    9: RETRO,
+    10: RETRO,
   },
 };
 

@@ -30,9 +30,10 @@ const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.everything, PLAYERS.m
 
 /** 画面のボタンから作れる操作をすべて並べる。chosen は、同じ朝にもう選んだ操作 */
 function offered(state: GameState, chosen: readonly MorningAction[] = []): MorningAction[] {
-  const tools = chosen.reduce(toolsAfter, publicMorning(state).tools);
+  const { day, tools: before } = publicMorning(state);
+  const tools = chosen.reduce(toolsAfter, before);
   return TOOLS.flatMap((tool) =>
-    picksFor(tools, tool, chosen).flatMap((pick): MorningAction[] => {
+    picksFor({ day, tools, chosen }, tool).flatMap((pick): MorningAction[] => {
       const direct = actionWithoutSpot(pick);
       return direct ? [direct] : spotsFor(tools, needsSpot(pick)!).map((spot) => actionAt(pick, spot));
     }),
@@ -146,12 +147,20 @@ describe('朝の操作', () => {
   });
 
   test('今朝変えた場は、取り消すほかに変えられない', () => {
-    const { tools } = publicMorning(mornings[0]!);
+    const { day, tools } = publicMorning(mornings[0]!);
     const chosen = [{ type: 'place', tool: 'kanban', spot: 'tea' }, STANDUP] satisfies MorningAction[];
-    const after = chosen.reduce(toolsAfter, tools);
-    expect(picksFor(after, 'standup', chosen)).toEqual([]);
-    expect(picksFor(after, 'kanban', chosen)).toEqual([{ tool: 'kanban', verb: 'add' }]);
-    expect(picksFor(after, 'retro', chosen)).toEqual([{ tool: 'retro', verb: 'hold' }]);
+    const after = { day, tools: chosen.reduce(toolsAfter, tools), chosen };
+    expect(picksFor(after, 'standup')).toEqual([]);
+    expect(picksFor(after, 'kanban')).toEqual([{ tool: 'kanban', verb: 'add' }]);
+    expect(picksFor(after, 'chat')).toEqual([{ tool: 'chat', verb: 'place' }]);
+  });
+
+  test('ふりかえりを選べるのは、金曜の朝だけ', () => {
+    const { tools } = publicMorning(mornings[0]!);
+    const days = Array.from({ length: BALANCE.days }, (_, i) => i + 1);
+    expect(days.filter((day) => picksFor({ day, tools, chosen: [] }, 'retro').length)).toEqual([5, 10]);
+    const chosen = [{ type: 'hold', tool: 'retro' }] satisfies MorningAction[];
+    expect(picksFor({ day: 5, tools: { ...tools, retro: true }, chosen }, 'retro')).toEqual([]);
   });
 
   test('どれを取り消しても、残りの操作で始められる', () => {

@@ -39,8 +39,8 @@ import {
   type RecordLine,
   type SlowSpan,
 } from './script';
-import { HELP_SECONDS, VOICE_SECONDS } from './playback';
-import { actionLabel, ELSEWHERE, san, TOOL_NAME, voiceWords } from './words';
+import { HELP_SECONDS, RETRO_SECONDS } from './playback';
+import { actionLabel, ELSEWHERE, retroWords, san, TOOL_NAME } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
@@ -48,7 +48,7 @@ const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetT
  * ふりかえりは、会議室から戻る時間をとって、少し早めに終える。
  * あんどんは席を立つ前に鳴らし、助けに行くところに寄る前に、話し終える
  */
-const RETRO = { ring: 0.02, gathered: 0.14, voiceTo: 0.58, talkTo: 0.74, back: 0.9 };
+const RETRO = { ring: 0.02, gathered: 0.14, noteTo: 0.58, talkTo: 0.74, back: 0.9 };
 const WALK = { backFirst: 0.22, fidget: 0.18, done: 0.92, doneIfHelp: 0.7 };
 const DESK = { back: 0.5, backToRing: 0.25, ring: 0.27 };
 /** 相手の席に着く時刻 */
@@ -110,7 +110,7 @@ type HourKind = 'meeting' | 'retro' | 'walk' | 'desk';
 
 function kindOf(hour: PublicHour, tick: number): HourKind {
   if (hour.meeting) return 'meeting';
-  if (hour.voice) return 'retro';
+  if (hour.retro) return 'retro';
   return WALK_TICKS.has(tick) ? 'walk' : 'desk';
 }
 
@@ -247,14 +247,13 @@ class ScriptWriter {
       // 助け合いに向かう2人は、会議室からそのまま動く
       if (!leaves(now, m)) this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
     }
-    const voice = hour.voice!;
-    const { member } = voice;
-    const span = { from: tick + RETRO.gathered, to: tick + RETRO.voiceTo };
-    this.cues.push({ type: 'voice', ...span, member, voice });
-    this.slow.push({ ...span, seconds: VOICE_SECONDS });
-    const { issue, wish } = voiceWords(voice);
+    const note = hour.retro!;
+    const span = { from: tick + RETRO.gathered, to: tick + RETRO.noteTo };
+    this.cues.push({ type: 'retro', ...span, note });
+    this.slow.push({ ...span, seconds: RETRO_SECONDS });
+    const { issue, wish } = retroWords(note);
     const wanted = wish ? `。${wish.label}は、${wish.text}` : '';
-    this.record(tick, span.from, `ふりかえりで、${san(member)}「${issue}」${wanted}`);
+    this.record(tick, span.from, `ふりかえりで、みんなで考えた課題は「${issue}」${wanted}`);
   }
 
   private walkAround({ tick, hour: { people }, walkDone, arrivals }: Now): void {
@@ -405,7 +404,7 @@ class ScriptWriter {
   private solvedTime(tick: number): number {
     const { hours, tools } = this.view;
     const hour = hours[tick];
-    if (hour?.voice) return tick + SOLVED_AT.retro;
+    if (hour?.retro) return tick + SOLVED_AT.retro;
     const hasMeeting = hour ? hour.meeting : tools.standup;
     return tick + SOLVED_AT[hasMeeting ? 'meeting' : 'usual'];
   }

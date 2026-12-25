@@ -1,6 +1,6 @@
 // 朝に選べる操作（SPEC.md 7.3）。できない操作は、はじめから並べない。
 
-import { isSpotTool } from '../sim/balance';
+import { isFriday, isSpotTool } from '../sim/balance';
 import type { HabitTool, MorningAction, SpotId, SpotTool, ToolId } from '../sim/types';
 import { ALL_SPOTS } from './layout';
 import { toolsAfter, type PublicTools } from './public-day';
@@ -26,19 +26,23 @@ export const VERB_LABEL: Readonly<Record<Verb, string>> = {
 export const isSamePick = (a: Pick | null, b: Pick) =>
   a?.tool === b.tool && a.verb === b.verb && a.from === b.from;
 
+/** 操作を選んでいる朝。tools は、今朝ここまでに選んだ操作（chosen）のあとの様子 */
+export interface Choosing {
+  day: number;
+  tools: PublicTools;
+  chosen: readonly MorningAction[];
+}
+
 /**
- * その場について、今朝できること。tools は、今朝ここまでに選んだ操作（chosen）のあとの様子。
+ * その場について、今朝できること。
  * 今朝変えたばかりの場は、選んだ操作を取り消せばよいので、ここには出さない
  */
-export function picksFor(
-  tools: PublicTools,
-  tool: ToolId,
-  chosen: readonly MorningAction[] = [],
-): Pick[] {
+export function picksFor({ day, tools, chosen }: Choosing, tool: ToolId): Pick[] {
   const today = chosen.filter((a) => a.type !== 'none' && a.tool === tool);
   if (!isSpotTool(tool)) {
     if (today.length) return [];
-    return [{ tool, verb: tool === 'retro' ? 'hold' : tools[tool] ? 'remove' : 'place' }];
+    if (tool === 'retro') return isFriday(day) ? [{ tool, verb: 'hold' }] : [];
+    return [{ tool, verb: tools[tool] ? 'remove' : 'place' }];
   }
   const spots = tools[tool];
   if (!spots.length) return [{ tool, verb: 'place' }];

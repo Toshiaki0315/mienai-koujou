@@ -108,13 +108,13 @@ export const BALANCE = {
   andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
   /** 夕会を開く時間（16時台）。長さの決まり方は朝会と同じ。一日の終わりは、少し言い出しにくい */
   evening: { tick: 6, tellChance: 0.8 },
-  /** ふりかえり。17時台に会議室で開き、1人の話を聞く */
+  /** ふりかえり。金曜の17時台に会議室で開き、全員で課題と導入したい場を考える */
   retro: {
     tick: 7,
     hours: 1,
     trust: 5,
-    /** 今日を入れて何日前までのことを話すか */
-    lookBackDays: 3,
+    /** 今日を入れて何日前までのことを話すか。1週間ぶん */
+    lookBackDays: 5,
     /** 口に出しやすさがこれ以上の人は、書く場より話す場を先に思いつく */
     talkative: 0.7,
     /** 助けが来るまでが長い、知るのが遅いと感じる時間 */
@@ -174,8 +174,8 @@ export const BALANCE = {
   challenge: {
     /** 誰も見ていないかんばんの鮮度 */
     unreadFreshness: 0.3,
-    /** 悪い知らせを言い出しにくい工場の、はじめの信頼 */
-    quietTrust: 38,
+    /** 悪い知らせを言い出しにくい工場の、はじめの信頼。長く止まる日が2日あると、言い出せなくなる */
+    quietTrust: 43,
     /** 課題や出来事のある工場で、カードが短くなる時間。立て直しと対応にかかる分 */
     lighterHours: 1,
     /** 解決のめやす。第2週の、見えなかった時間の合計 */
@@ -196,6 +196,9 @@ export const BALANCE = {
   // 評価
   rank: { selfRunForA: 0.5, cardsForC: 15 },
 } as const;
+
+/** 週の終わりの日。ふりかえりを開けて、夕方には答え合わせがある */
+export const isFriday = (day: number) => day % BALANCE.daysPerWeek === 0;
 
 /** 全員のカードの枚数 */
 export const TOTAL_CARDS = MEMBERS.length * BALANCE.cardsPerMember;

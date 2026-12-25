@@ -1,12 +1,12 @@
-// ふりかえりで、1人が話すこと（SPEC.md 4.6）。
-// 話す中身は、本人が見たこと、聞いたこと、通った場所、待った時間だけで決める。
+// ふりかえりで、全員で考えること（SPEC.md 4.6）。
+// 1人ずつの意見は、本人が見たこと、聞いたこと、通った場所、待った時間だけで決める。
 // ほかの人の実態も、どこに置けばよいかも、ここでは見ない
 
 import { BALANCE, isSpotTool, MEMBERS, OWN_SPOT } from './balance';
 import { isAway } from './factory';
-import { chance, knows, type Hour } from './hour';
+import { chance, type Hour } from './hour';
 import { honestyAt } from './trust';
-import type { ConcernId, MemberId, Moment, SimEvent, Voice, Wish } from './types';
+import type { ConcernId, MemberId, Moment, RetroNote, SimEvent, Wish } from './types';
 
 const { retro: RULES } = BALANCE;
 
@@ -68,21 +68,6 @@ function recentWalks({ hour, me }: Speaker) {
 
 /** 気になっていること。上にあるものほど、先に話す */
 const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>> = {
-  /** 相手が出張していて、相談できない */
-  apart({ hour: { state }, me }) {
-    const about = MEMBERS.find(
-      (other) =>
-        isAway(state, other) &&
-        state.blocks.some(
-          (b) =>
-            b.status === 'open' &&
-            ((b.owner === me && b.noticed && b.needs === other) ||
-              (b.owner === other && b.needs === me && knows(state, me, b))),
-        ),
-    );
-    return about ? { about, wishes: start('chat') } : null;
-  },
-
   /** ボードごとに違うことが書いてあって、迷った */
   boards_differ(speaker) {
     const isPuzzled = find(speaker, 'puzzled').some(
@@ -204,36 +189,58 @@ function isMissing({ hour }: Speaker, { tool, how }: Wish): boolean {
   return isSpotTool(tool) ? tools[tool].length === 0 : !tools[tool];
 }
 
+/** 1人が出す意見。いちばん気になっていることと、入れたい場 */
+interface Opinion {
+  concern: ConcernId;
+  about: MemberId | null;
+  wish: Wish;
+}
+
 /** その人が、いま話せること。入れたい場を思いつかないことは、話に出さない */
-const voicesOf = (speaker: Speaker): Voice[] =>
+const opinionsOf = (speaker: Speaker): Opinion[] =>
   ORDER.flatMap((concern) => {
     const found = CONCERNS[concern](speaker);
     const wish = found?.wishes.find((w) => isMissing(speaker, w));
-    return found && wish
-      ? [{ member: speaker.me, concern, about: found.about ?? null, wish }]
-      : [];
+    return found && wish ? [{ concern, about: found.about ?? null, wish }] : [];
   });
 
+/** いちばん多くの人が挙げたもの。同じ人数なら、先に並んでいるもの */
+function mostCommon<T, K>(list: readonly T[], keyOf: (item: T) => K): K {
+  const counts = new Map<K, number>();
+  for (const item of list) counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);
+  return [...counts].reduce((best, next) => (next[1] > best[1] ? next : best))[0];
+}
+
 /**
- * 集まった人のうち、1人の話を聞く。言い出せるかは、会議室で開く会と同じ確率で決まる。
- * 前のふりかえりで出た話より、まだ出ていない話を先に聞く。誰も気になることがなければ、そう話してもらう
+ * 集まった全員で、課題と、導入したい場を1つずつ考える。
+ * 1人が1つずつ、いちばん気になっていることを出し、いちばん多くの人が挙げたものを選ぶ。
+ * 言い出せるかは、会議室で開く会と同じ確率で決まる。前のふりかえりで出た課題より、まだ出ていないものを先にする
  */
-export function hearVoice(hour: Hour, present: readonly MemberId[]): Voice {
+export function talkOver(hour: Hour, present: readonly MemberId[]): RetroNote {
   const { state, rng, now } = hour;
   const past = [...hour.history, { day: now.day, ticks: hour.ticks }].flatMap(({ day, ticks }) =>
     ticks.flatMap(({ events }, tick) => events.map((e) => ({ ...e, at: { day, tick } }))),
   );
-  const heard = new Set(past.flatMap((e) => (e.type === 'retro_held' ? [e.voice.concern] : [])));
-  const speaking = present.filter((m) =>
-    chance(rng, honestyAt('meeting', state.members[m].trust)),
-  );
-  const offers = speaking.flatMap((me) => {
-    const isTalkative = BALANCE.openness[me] >= RULES.talkative;
-    const voices = voicesOf({ hour, me, isTalkative, past });
-    return voices.find((v) => !heard.has(v.concern)) ?? voices[0] ?? [];
-  });
-  const fresh = offers.filter((v) => !heard.has(v.concern));
-  const pickOne = <T>(list: readonly T[]) => list[Math.floor(rng.next() * list.length)]!;
-  if (offers.length) return pickOne(fresh.length ? fresh : offers);
-  return { member: pickOne(present), concern: null, about: null, wish: null };
+  const known = new Set(past.flatMap((e) => (e.type === 'retro_held' ? [e.note.concern] : [])));
+  const isNew = (o: Opinion) => !known.has(o.concern);
+  const opinions = present
+    .filter((m) => chance(rng, honestyAt('meeting', state.members[m].trust)))
+    .flatMap((me) => {
+      const isTalkative = BALANCE.openness[me] >= RULES.talkative;
+      const mine = opinionsOf({ hour, me, isTalkative, past });
+      return mine.find(isNew) ?? mine[0] ?? [];
+    })
+    .sort((a, b) => ORDER.indexOf(a.concern) - ORDER.indexOf(b.concern));
+  if (!opinions.length) return { concern: null, about: null, wish: null };
+
+  const candidates = opinions.some(isNew) ? opinions.filter(isNew) : opinions;
+  const concern = mostCommon(candidates, (o) => o.concern);
+  const agreed = candidates.filter((o) => o.concern === concern);
+  const about = mostCommon(agreed, (o) => o.about);
+  const wanted = mostCommon(agreed, ({ wish }) => `${wish.tool}-${wish.how}`);
+  return {
+    concern,
+    about,
+    wish: agreed.find(({ wish }) => `${wish.tool}-${wish.how}` === wanted)!.wish,
+  };
 }

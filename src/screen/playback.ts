@@ -27,8 +27,8 @@ export const DAY_END = BALANCE.ticksPerDay;
 const SECONDS_PER_HOUR = 3;
 /** 助けに行くところは、再生の速さによらずこの秒数で見せる */
 export const HELP_SECONDS = 1.5;
-/** ふりかえりの話を読める長さ */
-export const VOICE_SECONDS = 4;
+/** ふりかえりで考えたことを読める長さ */
+export const RETRO_SECONDS = 4;
 
 export type Speed = 1 | 2;
 

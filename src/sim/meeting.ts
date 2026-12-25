@@ -15,9 +15,9 @@ import {
   type Hour,
 } from './hour';
 import { loseTime } from './overhead';
+import { talkOver } from './retro';
 import { addTrust, honestyAt } from './trust';
 import type { Block } from './types';
-import { hearVoice } from './voice';
 
 /** 集まった全員が、その場で知る */
 function everyoneLearns(hour: Hour, block: Block, by: 'standup' | 'evening'): void {
@@ -72,12 +72,12 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   loseTime(hour, 'gather', gatherHours, fromAfar);
 }
 
-/** 手順1。ふりかえり。進め方を話し合う場なので、困りごとの中身は話に出ず、知ったことにもならない */
+/** 手順1。ふりかえり。全員で進め方を考える場なので、困りごとの中身は話に出ず、知ったことにもならない */
 export function holdRetro(hour: Hour): void {
   const { state } = hour;
   const { hours, trust } = BALANCE.retro;
   const present = presentMembers(state);
-  hour.events.push({ type: 'retro_held', voice: hearVoice(hour, present) });
+  hour.events.push({ type: 'retro_held', note: talkOver(hour, present) });
   loseTime(hour, 'retro', hours, present);
   for (const m of present) addTrust(state.members[m], trust);
 }

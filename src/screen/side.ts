@@ -5,18 +5,18 @@ import type { MemberId, MorningAction, SpotId, SpotTool, ToolId } from '../sim/t
 import { setWho } from './colors';
 import { button, el } from './dom';
 import type { BoardView } from './evening';
-import { isSamePick, picksFor, VERB_LABEL, type Pick } from './morning';
-import type { HeardVoice, PublicCard, PublicTools } from './public-day';
+import { isSamePick, picksFor, VERB_LABEL, type Choosing, type Pick } from './morning';
+import type { HeldRetro, PublicCard, PublicTools } from './public-day';
 import type { RecordLine } from './script';
 import {
   HABIT_VERB,
   hourLabel,
   MEMBER_NAME,
   momentLabel,
+  retroWords,
   san,
   SPOT_NAME,
   TOOL_NAME,
-  voiceWords,
   weekdayOf,
   weekOf,
 } from './words';
@@ -64,8 +64,8 @@ const TOOLS: readonly { id: ToolId; note: string; how: string; cost: string }[] 
   },
   {
     id: 'retro',
-    note: '課題と導入したいツールを聞ける',
-    how: '今日の17時台に、会議室で進め方を話し合い、1人の話を聞きます。聞けるのは、その人から見えていることです',
+    note: '課題と導入したいツールを、全員で考える',
+    how: '金曜の17時台に、全員が会議室に集まって話し合います。話に出るのは、それぞれの人から見えていることです',
     cost: '全員の手が、1時間止まります',
   },
 ];
@@ -103,26 +103,20 @@ export function toolList(tools: PublicTools): HTMLElement {
   return list;
 }
 
-/** ふりかえりで聞いた話。夕方と、次からの朝に出しておく。today は、見ている日 */
-export function voiceNote({ day, voice }: HeardVoice, today: number): HTMLElement {
-  const { issue, wish } = voiceWords(voice);
-  const lastWeek = weekOf(day) < weekOf(today) ? '先週の' : '';
-  const when = day === today ? '今日' : `${lastWeek}${weekdayOf(day)}曜`;
-  const root = el('section', 'voice-note');
-  setWho(root, voice.member);
+/** ふりかえりで考えたこと。金曜の夕方と、次の週の朝に出しておく。today は、見ている日 */
+export function retroSummary({ day, note }: HeldRetro, today: number): HTMLElement {
+  const { issue, wish } = retroWords(note);
+  const root = el('section', 'retro-note');
   const list = el('dl');
   const row = (label: string, text: string) =>
     list.append(el('dt', '', label), el('dd', '', text));
   row('課題', issue);
   if (wish) row(wish.label, wish.text);
-  root.append(el('h2', '', `${when}のふりかえりで、${san(voice.member)}に聞いたこと`), list);
+  root.append(el('h2', '', `${day === today ? '今日' : '先週'}のふりかえりで、みんなで考えたこと`), list);
   return root;
 }
 
-export interface Chooser {
-  /** 今朝ここまでに選んだ操作のあとの様子 */
-  tools: PublicTools;
-  chosen: readonly MorningAction[];
+export interface Chooser extends Choosing {
   /** 場所を選んでいる途中のボタン */
   picking: Pick | null;
   /** まだ操作を足せるか */
@@ -149,7 +143,7 @@ export function toolChooser(chooser: Chooser): HTMLElement {
 
 function toolItem(
   { id, note, how, cost }: (typeof TOOLS)[number],
-  { tools, chosen, picking, hasRoom, onChoose, onPoint }: Chooser,
+  { day, tools, chosen, picking, hasRoom, onChoose, onPoint }: Chooser,
 ): HTMLElement {
   const verbButton = (pick: Pick) => {
     const { tool, verb, from } = pick;
@@ -163,15 +157,15 @@ function toolItem(
     node.disabled = !hasRoom;
     return node;
   };
-  /** 操作のボタン。今朝変えたばかりで何もできなければ、そのことを書く */
-  const verbs = (picks: readonly Pick[], changed = '') => {
+  /** 操作のボタン。いま何もできなければ、そのわけを書く */
+  const verbs = (picks: readonly Pick[], why = '') => {
     const node = el('div', 'verbs');
     node.append(...picks.map(verbButton));
-    if (!picks.length && changed) node.append(el('small', '', changed));
+    if (!picks.length && why) node.append(el('small', '', why));
     return node;
   };
 
-  const picks = picksFor(tools, id, chosen);
+  const picks = picksFor({ day, tools, chosen }, id);
   const name = el('p', 'tool-name');
   name.append(el('b', '', TOOL_NAME[id]));
   const about = el('details', 'tool-note');
@@ -179,8 +173,15 @@ function toolItem(
   const item = el('li');
   if (!isSpotTool(id)) {
     if (tools[id]) name.append(el('span', '', whenAndWhere(tools, id)));
-    const changed = id === 'retro' ? '今日だけ' : tools[id] ? '今朝から' : '今朝でやめます';
-    item.append(name, verbs(picks, changed), about);
+    const why =
+      id === 'retro'
+        ? tools.retro
+          ? '今日だけ'
+          : '金曜に開けます'
+        : tools[id]
+          ? '今朝から'
+          : '今朝でやめます';
+    item.append(name, verbs(picks, why), about);
     return item;
   }
 

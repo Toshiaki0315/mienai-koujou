@@ -5,7 +5,7 @@ import { getResult } from '../../src/sim';
 import { BALANCE, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
 import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
 import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
-import { advance, DAY_END, HELP_SECONDS, VOICE_SECONDS } from '../../src/screen/playback';
+import { advance, DAY_END, HELP_SECONDS, RETRO_SECONDS } from '../../src/screen/playback';
 import { publicDay } from '../../src/screen/public-day';
 import { boardsAt, poseAt, type DayScript } from '../../src/screen/script';
 import { writeScript } from '../../src/screen/write-script';
@@ -57,7 +57,7 @@ describe.each(GAMES)('%s', (_, states) => {
       for (const tick of BALANCE.walkTicks)
         for (const m of MEMBERS) {
           // ふりかえりの日の17時台は、歩かずに会議室へ集まる
-          if (publicDay(state, log.day).hours[tick]!.voice) continue;
+          if (publicDay(state, log.day).hours[tick]!.retro) continue;
           const path = pathIn(script, m, tick);
           for (const spot of SPOTS) {
             if (spot === OWN_SPOT[m]) continue;
@@ -133,7 +133,7 @@ describe.each(GAMES)('%s', (_, states) => {
           if (time > solvedAt) continue;
           const hour = view.hours[Math.floor(time)];
           const inMeeting =
-            (hour?.meeting && time % 1 < 0.8) || (hour?.voice && time % 1 < 0.91);
+            (hour?.meeting && time % 1 < 0.8) || (hour?.retro && time % 1 < 0.91);
           if (inMeeting) continue;
           const beside = standingPoint(besideSeatOf(owner, helper));
           expect(distance(poseAt(script, helper, time).point, beside)).toBeLessThan(0.01);
@@ -224,11 +224,11 @@ describe('再生の時計', () => {
     expect(secondsToEnd(slow, 1 / 60, 1)).toBeCloseTo(24 - 0.6 + 1.5, 1);
   });
 
-  test('ふりかえりの話は、速さによらず読めるだけの時間をかける', () => {
-    const talk = [{ from: 7.14, to: 7.58, seconds: VOICE_SECONDS }];
+  test('ふりかえりで考えたことは、速さによらず読めるだけの時間をかける', () => {
+    const talk = [{ from: 7.14, to: 7.58, seconds: RETRO_SECONDS }];
     for (const speed of [1, 2] as const) {
-      expect(advance(talk, 7.14, VOICE_SECONDS - 0.1, speed)).toBeLessThan(7.58);
-      expect(advance(talk, 7.14, VOICE_SECONDS, speed)).toBeCloseTo(7.58);
+      expect(advance(talk, 7.14, RETRO_SECONDS - 0.1, speed)).toBeLessThan(7.58);
+      expect(advance(talk, 7.14, RETRO_SECONDS, speed)).toBeCloseTo(7.58);
     }
   });
 

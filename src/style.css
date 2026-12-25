@@ -302,9 +302,10 @@ h2:focus-visible {
   border-radius: 4px;
 }
 
-/* ふりかえりの話は、課題と導入したいツールの2行になる */
-.bubble.voice {
+/* ふりかえりの吹き出しは、1人の声ではなく、全員で考えたこと */
+.bubble.retro {
   max-width: 17rem;
+  border: 2px solid var(--ink);
 }
 
 .bubble small {
@@ -498,39 +499,39 @@ h2:focus-visible {
   margin-right: 0.75rem;
 }
 
-/* ふりかえりで聞いた話。夕方と、次からの朝に出す */
-.voice-note {
+/* ふりかえりで考えたこと。金曜の夕方と、次の週の朝に出す */
+.retro-note {
   flex-basis: 100%;
   padding: 0.375rem 0.625rem;
-  border-left: 4px solid var(--who);
+  border-left: 4px solid var(--ink);
   background: var(--card);
   font-size: 0.8125rem;
   line-height: 1.5;
 }
 
-section.voice-note h2 {
+section.retro-note h2 {
   margin: 0 0 0.125rem;
   padding: 0;
   border: 0;
   font-size: 0.8125rem;
 }
 
-.side .voice-note {
+.side .retro-note {
   margin-bottom: 1rem;
 }
 
-.voice-note dl {
+.retro-note dl {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0 0.75rem;
   margin: 0;
 }
 
-.voice-note dt {
+.retro-note dt {
   color: var(--ink-soft);
 }
 
-.voice-note dd {
+.retro-note dd {
   margin: 0;
 }
 

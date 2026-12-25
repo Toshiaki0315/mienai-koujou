@@ -123,13 +123,16 @@ async function play({ width, height, calm }) {
     for (let day = 1; day <= 10; day++) {
       await run(`if (document.querySelector('dialog[open]')) press('わかりました')`);
       if (day === 1) await run(`document.querySelector('[aria-label="朝会を始める"]').click()`);
-      if (day === 2) await run(`document.querySelector('[aria-label="ふりかえりを今日開く"]').click()`);
+      const retro = `document.querySelector('[aria-label="ふりかえりを今日開く"]')`;
+      if (day === 5) await run(`${retro}.click()`);
+      else await expectTrue(`${day}日目にふりかえりを選べるかどうかが違います`, `!!${retro} === ${day === 10}`);
       await fits(`${day}日目の朝`);
       await run(`press(find('これで始める') ? 'これで始める' : 'このまま始める')`);
       if (day === 1) await sleep(500);
-      await expectTrue(`${day}日目の昼に、床が描かれていません`, `document.querySelector('canvas').width > 0`);
+      await until(`${day}日目の昼の床`, () => run(`document.querySelector('canvas').width > 0`));
       await run(`press('夕方まで飛ばす')`);
       await fits(`${day}日目の夕方`);
+      if (day === 5) await expectTrue('ふりかえりで考えたことが出ていません', `!!document.querySelector('.retro-note')`);
       if (day % 5) {
         await run(`press('曜の朝へ')`);
         continue;

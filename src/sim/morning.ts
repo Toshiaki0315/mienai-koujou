@@ -1,6 +1,6 @@
 // 朝の操作。SPEC.md 4.3
 
-import { BALANCE, forEachMember, isSpotTool } from './balance';
+import { BALANCE, forEachMember, isFriday, isSpotTool } from './balance';
 import { loseTime, type Ledger } from './overhead';
 import type { GameState, MorningAction, SpotId, SpotTool } from './types';
 
@@ -88,6 +88,7 @@ function applyAction(ledger: Ledger, action: MorningAction): void {
   const { state } = ledger;
   const { tools } = state;
   if (action.type === 'hold') {
+    if (!isFriday(state.day)) throw new Error('ふりかえりを開けるのは、金曜だけです');
     if (tools.retro) throw new Error('ふりかえりは、1日に1回までです');
     tools.retro = true;
     return;

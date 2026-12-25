@@ -1,7 +1,7 @@
 // 昼の再生の台本。1日ぶんの動きと合図を先に決め（write-script.ts）、画面は時刻を渡して読むだけにする。
 // 時刻の単位は時間。0 が9時台の始まり、8 が17時台の終わり（SPEC.md 7.4）。
 
-import type { MemberId, SpotId, Voice } from '../sim/types';
+import type { MemberId, RetroNote, SpotId } from '../sim/types';
 import { besideSeatOf, lengthOf, pointAlong, seatOf, standingPoint, type Point } from './layout';
 import { clamp01, easeInOut } from './math';
 import {
@@ -34,8 +34,8 @@ export interface SlowSpan extends Span {
 export type Cue = Span &
   (
     | { type: 'speech'; member: MemberId; issue: Issue | null; elsewhere: boolean }
-    /** ふりかえりで、1人が話している */
-    | { type: 'voice'; member: MemberId; voice: Voice }
+    /** ふりかえりで、全員で考えている */
+    | { type: 'retro'; note: RetroNote }
     | { type: 'ring'; member: MemberId; spot: SpotId }
     /** チャットに書き込んだ */
     | { type: 'post'; member: MemberId; issue: Issue }
@@ -70,7 +70,7 @@ export interface DayScript {
   cues: Cue[];
   cardChanges: CardChange[];
   records: RecordLine[];
-  /** 助けに行くところと、ふりかえりの話。ここだけゆっくり再生する。重なりはなく、早い順 */
+  /** 助けに行くところと、ふりかえり。ここだけゆっくり再生する。重なりはなく、早い順 */
   slow: SlowSpan[];
   /** 助け合い。「！」が出てから、解けたしるしが出るまで。日をまたぐときは、その日の端まで */
   helps: HelpScene[];
