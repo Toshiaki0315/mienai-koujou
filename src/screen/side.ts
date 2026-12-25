@@ -209,7 +209,7 @@ function toolItem(
           : '今朝でやめます';
     item.append(name, verbs(picks, why), about);
     if (id === 'retro' && day === BALANCE.days)
-      item.append(el('p', 'note', '最後の金曜なので、考えたことを試せる日は、もうありません'));
+      item.append(el('p', 'note', '最後の金曜なので、考えたことを試せるのは、この工場で続けるときだけです'));
     return item;
   }
 

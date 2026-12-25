@@ -221,10 +221,15 @@ const ISSUE_TEXTS: Readonly<Record<DeptId, Partial<Record<DeptId, readonly strin
   },
 };
 
-/** 詰まりの id ごとに内容を割り当てる。部署の組ごとに、上から順に使う */
+/** 続けて遊ぶとき、次の期で使い始める内容をずらす数。1期で、組ごとに平均3件が起きる */
+const ISSUES_PER_TERM = 3;
+
+/** 詰まりの id ごとに内容を割り当てる。部署の組ごとに、上から順に使う。期が変わったら、続きから使う */
 export function assignIssues(
   blocks: readonly { id: string; owner: MemberId; needs: MemberId }[],
+  term = 1,
 ): ReadonlyMap<string, Issue> {
+  const skipped = (term - 1) * ISSUES_PER_TERM;
   const used = new Map<string, number>();
   return new Map(
     blocks.map(({ id, owner, needs }) => {
@@ -232,7 +237,7 @@ export function assignIssues(
       const nth = used.get(pair) ?? 0;
       used.set(pair, nth + 1);
       const texts = ISSUE_TEXTS[DEPT[owner]][DEPT[needs]] ?? [];
-      return [id, { text: texts[nth % texts.length]!, askTo: needs }];
+      return [id, { text: texts[(skipped + nth) % texts.length]!, askTo: needs }];
     }),
   );
 }

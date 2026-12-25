@@ -6,3 +6,4 @@ export { createFactory, createGame } from './create';
 export { playDay } from './day';
 export { isAway } from './factory';
 export { getResult } from './result';
+export { startNextTerm } from './term';

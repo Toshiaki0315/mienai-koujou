@@ -8,7 +8,6 @@ import type {
   BoardCard,
   ChallengeId,
   DayLog,
-  Factory,
   GameState,
   MemberId,
   Moment,
@@ -101,6 +100,8 @@ export type PublicIncident =
 
 /** その日の、工場の事情 */
 export interface PublicSituation {
+  /** 何期目か。続けて遊ぶたびに1つ増える */
+  term: number;
   challenge: ChallengeId;
   /** 起きる日の朝までは null */
   incident: PublicIncident | null;
@@ -119,16 +120,6 @@ export interface HeldRetro {
   day: number;
   note: RetroNote;
 }
-
-const NO_TOOLS: PublicTools = {
-  kanban: [],
-  andon: [],
-  standup: false,
-  evening: false,
-  chat: false,
-  progress: false,
-  retro: false,
-};
 
 /** 朝、操作を選ぶときに見えているもの */
 export interface PublicMorning extends PublicSituation {
@@ -270,6 +261,12 @@ export const boardsAtEvening = ({ boardsAtStart, hours }: PublicDay): readonly P
 const retroIn = (events: readonly SimEvent[]): RetroNote | null =>
   events.find((e) => e.type === 'retro_held')?.note ?? null;
 
+/** その日までに、最後に開いたふりかえり */
+function retroAfter(last: HeldRetro | null, { day, ticks }: DayLog): HeldRetro | null {
+  const note = retroIn(ticks.flatMap((t) => t.events));
+  return note ? { day, note } : last;
+}
+
 /** その時間に開く会 */
 function meetingAt(tools: PublicTools, tick: number): MeetingId | null {
   if (tools.standup && tick === 0) return 'standup';
@@ -329,21 +326,23 @@ function publicEvents(
 }
 
 /** その日の朝に知らせてよい、工場の事情 */
-function situationOn({ challenge, incident }: Factory, day: number): PublicSituation {
-  if (!incident || day < BALANCE.incident.day) return { challenge, incident: null, away: [] };
+function situationOn({ term, factory }: GameState, day: number): PublicSituation {
+  const { challenge, incident } = factory;
+  const calm = { term, challenge, incident: null, away: [] };
+  if (!incident || day < BALANCE.incident.day) return calm;
   if (incident.type === 'detour')
-    return { challenge, incident: { type: 'detour', spot: incident.from }, away: [] };
-  if (incident.type === 'novelty') return { challenge, incident: { type: 'novelty' }, away: [] };
+    return { ...calm, incident: { type: 'detour', spot: incident.from } };
+  if (incident.type === 'novelty') return { ...calm, incident: { type: 'novelty' } };
   const { member, until } = incident;
   return {
-    challenge,
+    ...calm,
     incident: { type: 'trip', member, until },
     away: day <= until ? [member] : [],
   };
 }
 
 /** day の日の夕方までに貼った、その週の顔 */
-function moodsUntil(history: GameState['history'], day: number): PublicMoods {
+function moodsUntil(history: readonly DayLog[], day: number): PublicMoods {
   const week = weekOf(day);
   return {
     week,
@@ -355,14 +354,14 @@ function moodsUntil(history: GameState['history'], day: number): PublicMoods {
 
 /** 記録を1日目から順にたどり、日ごとに見せてよい形にする */
 function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
-  const { history, blocks, morningLimit, factory } = state;
-  const issues = assignIssues(blocks);
-  const { kanban, andon, standup } = factory;
-  let tools: PublicTools = { ...NO_TOOLS, kanban, andon, standup };
+  const { term, earlier, history, blocks, morningLimit } = state;
+  const issues = assignIssues(blocks, term);
+  const { kanban, andon, standup, evening, chat, progress } = state.factory;
+  let tools: PublicTools = { kanban, andon, standup, evening, chat, progress, retro: false };
   let boards: readonly PlacedBoard[] = kanban.map((spot) => ({ spot, cards: emptyBoard() }));
   let lamps: readonly Lamp[] = [];
   let helps: readonly HelpPair[] = [];
-  let lastRetro: HeldRetro | null = null;
+  let lastRetro = earlier.reduce(retroAfter, null);
   const solvedBefore: SolvedDay[] = [];
 
   const hoursOf = (log: DayLog) =>
@@ -380,7 +379,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
           meetingAt(tools, tick),
           blocks,
           issues,
-          situationOn(factory, log.day).away,
+          situationOn(state, log.day).away,
         ),
       }),
     );
@@ -396,7 +395,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
     const cutOff = hours.flatMap((h) => h.events).filter((e) => e.type === 'cut_off');
     helps = helps.filter((h) => !cutOff.some((e) => isSamePair(h, e)));
     yield {
-      ...situationOn(factory, log.day),
+      ...situationOn(state, log.day),
       day: log.day,
       actions: log.actions,
       check: log.check,
@@ -417,14 +416,17 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
       if (e.type === 'went_to_help') helps = [...helps, { helper: e.helper, owner: e.owner }];
       if (e.type === 'solved_together') helps = helps.filter((h) => !isSamePair(h, e));
     }
-    const note = hours.find((h) => h.retro)?.retro;
-    if (note) lastRetro = { day: log.day, note };
+    lastRetro = retroAfter(lastRetro, log);
     // ふりかえりは、開いた日だけ
     tools = { ...tools, retro: false };
   }
   const day = history.length + 1;
-  const moods = moodsUntil(history, Math.max(1, day - 1));
-  const situation = situationOn(factory, day);
+  // 続けて遊んでいれば、始まりの月曜の朝にも、先週の分がある
+  const moods =
+    day === 1 && earlier.length
+      ? moodsUntil(earlier, earlier.at(-1)!.day)
+      : moodsUntil(history, Math.max(1, day - 1));
+  const situation = situationOn(state, day);
   return { ...situation, day, limit: morningLimit, tools, boards, lamps, helps, moods, lastRetro };
 }
 

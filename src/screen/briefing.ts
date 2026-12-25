@@ -7,7 +7,12 @@ import { el, primaryButton } from './dom';
 import type { PublicIncident, PublicSituation } from './public-day';
 import { san, SPOT_NAME, weekdayOf } from './words';
 
-export const CHALLENGE: Readonly<Record<ChallengeId, { title: string; story: string }>> = {
+interface Words {
+  title: string;
+  story: string;
+}
+
+export const CHALLENGE: Readonly<Record<ChallengeId, Words>> = {
   empty: {
     title: '困りごとを出す場がない',
     story: 'かんばんも、朝会もありません。誰かが止まっていても、まわりには伝わっていません。',
@@ -32,6 +37,37 @@ export const CHALLENGE: Readonly<Record<ChallengeId, { title: string; story: str
     story: '朝会は毎朝開いています。でも、全員が「順調です」と言って終わる日が続いています。',
   },
 };
+
+/** 続けて遊ぶ2期目からの課題。場を整えたあとで、また起きたこととして伝える */
+export const NEXT_CHALLENGE: Readonly<Record<ChallengeId, Words>> = {
+  empty: {
+    title: '困りごとを出す場が、まだない',
+    story: '新しい仕事が届きました。困ったときに伝える場は、まだありません。',
+  },
+  unread: {
+    title: 'かんばんが、見られなくなってきた',
+    story:
+      '工場の配置が変わり、みんながよく通る場所も変わりました。かんばんを見る習慣も、薄れてきています。',
+  },
+  scattered: {
+    title: 'かんばんが、あちこちに増えた',
+    story:
+      '見やすくしようと、かんばんが増えました。入口にも、通路にも、給茶機にもあります。どれに書き、どれを見ればよいのか、人によって違います。',
+  },
+  noisy: {
+    title: '知らせが、鳴りすぎている',
+    story:
+      '困ったらすぐ知らせようと、あんどんが増えました。入口にも、通路にも、給茶機にもあります。どれも工場じゅうに聞こえるので、鳴るたびに手が止まります。',
+  },
+  quiet: {
+    title: '悪い知らせを、言い出しにくくなった',
+    story:
+      '新しい仕事が始まり、みんなの様子が少し硬くなりました。困っていても、「順調です」と言ってしまいそうです。',
+  },
+};
+
+export const challengeWords = (challenge: ChallengeId, term: number): Words =>
+  (term === 1 ? CHALLENGE : NEXT_CHALLENGE)[challenge];
 
 const { hiddenLimit, andonLimit } = BALANCE.challenge;
 
@@ -69,11 +105,11 @@ function incidentWords(incident: PublicIncident): { title: string; story: string
 }
 
 /** はじめの画面に出す、工場の課題 */
-export function challengeCard(challenge: ChallengeId): HTMLElement {
-  const { title, story } = CHALLENGE[challenge];
+export function challengeCard(challenge: ChallengeId, term: number): HTMLElement {
+  const { title, story } = challengeWords(challenge, term);
   const node = el('section', 'challenge-card');
   node.append(
-    el('p', 'kicker', 'この工場の課題'),
+    el('p', 'kicker', term === 1 ? 'この工場の課題' : `第${term}期の課題`),
     el('h2', '', title),
     el('p', '', story),
     el('p', 'note', goalSentence(challenge)),
@@ -82,13 +118,13 @@ export function challengeCard(challenge: ChallengeId): HTMLElement {
 }
 
 /** 床の横に、いつも出しておく事情 */
-export function situationNotes({ challenge, incident }: PublicSituation): HTMLElement[] {
+export function situationNotes({ term, challenge, incident }: PublicSituation): HTMLElement[] {
   const line = (label: string, text: string) => {
     const node = el('p');
     node.append(el('b', '', label), text);
     return node;
   };
-  const task = line('課題', CHALLENGE[challenge].title);
+  const task = line('課題', challengeWords(challenge, term).title);
   return incident ? [task, line('今週', incidentWords(incident).title)] : [task];
 }
 

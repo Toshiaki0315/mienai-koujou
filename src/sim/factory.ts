@@ -15,10 +15,14 @@ export const PLAIN: Factory = {
   kanban: [],
   andon: [],
   standup: false,
+  evening: false,
+  chat: false,
+  progress: false,
   incident: null,
 };
 
-const oneOf = <T>(rng: Rng, items: readonly T[]): T => items[Math.floor(rng.next() * items.length)]!;
+export const oneOf = <T>(rng: Rng, items: readonly T[]): T =>
+  items[Math.floor(rng.next() * items.length)]!;
 
 function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
   const rest = [...items];
@@ -27,7 +31,8 @@ function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
 
 /** はじめに置いてある場 */
 function startingTools(rng: Rng, challenge: ChallengeId): Omit<Factory, 'challenge' | 'incident'> {
-  const nothing = { kanban: [], andon: [], standup: false };
+  const { kanban, andon, standup, evening, chat, progress } = PLAIN;
+  const nothing = { kanban, andon, standup, evening, chat, progress };
   switch (challenge) {
     case 'empty':
       return nothing;
@@ -43,10 +48,10 @@ function startingTools(rng: Rng, challenge: ChallengeId): Omit<Factory, 'challen
 }
 
 /** 全員がふだん通る場所。どの工場にも1か所だけある */
-const everyoneSpot = ({ members }: GameState): SpotId =>
+export const everyoneSpot = ({ members }: GameState): SpotId =>
   SHARED_SPOTS.find((spot) => MEMBERS.every((m) => members[m].habits.includes(spot)))!;
 
-function chooseIncident(rng: Rng, state: GameState): Incident {
+export function chooseIncident(rng: Rng, state: GameState): Incident {
   const type = oneOf(rng, ['detour', 'trip', 'novelty'] as const);
   if (type === 'novelty') return { type };
   const { day, tripDays } = BALANCE.incident;
@@ -66,7 +71,11 @@ export function factoryOf(plain: GameState): Factory {
 export function startIncident(state: GameState): void {
   const { incident } = state.factory;
   if (incident?.type !== 'detour' || state.day !== BALANCE.incident.day) return;
-  const { from, to } = incident;
+  changePath(state, incident.from, incident.to);
+}
+
+/** 全員が、from を通るのをやめて、to を通るようになる */
+export function changePath(state: GameState, from: SpotId, to: SpotId): void {
   for (const m of MEMBERS) {
     const rest = state.members[m].habits.filter((spot) => spot !== from && spot !== to);
     state.members[m].habits = [...rest, to];

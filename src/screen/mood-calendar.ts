@@ -81,7 +81,7 @@ export function moodCalendar(moods: PublicMoods, day: number): HTMLElement {
   const node = el('section', 'moods');
   const head = el('div', 'moods-head');
   head.append(
-    el('h2', '', `${moods.week < weekOf(day) ? '先週の' : ''}ニコニコカレンダー`),
+    el('h2', '', `${moods.week !== weekOf(day) ? '先週の' : ''}ニコニコカレンダー`),
     el('p', '', '1日の終わりに、各自がその日の調子を貼ります'),
     legend(),
   );

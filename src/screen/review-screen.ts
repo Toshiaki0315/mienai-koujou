@@ -3,7 +3,7 @@
 import { BALANCE, MEMBERS } from '../sim/balance';
 import type { ChallengeId, MemberId } from '../sim/types';
 import { barList, type BarRow } from './bars';
-import { CHALLENGE } from './briefing';
+import { challengeWords } from './briefing';
 import {
   CLUE_TITLE,
   CLUES,
@@ -52,6 +52,8 @@ const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 
 /** 答え合わせに添えるもの */
 export interface ReviewContext {
+  /** 何期目か */
+  term: number;
   challenge: ChallengeId;
   /** 金曜の夕方に選んだ見立て */
   guess: Guess;
@@ -155,7 +157,7 @@ export function reviewScreen(
 }
 
 /** 見立ての答えと、工場の課題の様子 */
-function findings(review: WeekReview, { challenge, guess, clues }: ReviewContext): HTMLElement {
+function findings(review: WeekReview, { term, challenge, guess, clues }: ReviewContext): HTMLElement {
   const node = el('section', 'findings');
   const row = (label: string, title: string, text: string) => {
     const item = el('div');
@@ -171,7 +173,7 @@ function findings(review: WeekReview, { challenge, guess, clues }: ReviewContext
   guessed.append(clueTable(review, guess, clues));
   node.append(
     guessed,
-    row('工場の課題', CHALLENGE[challenge].title, challengeSentence(review, challenge)),
+    row('工場の課題', challengeWords(challenge, term).title, challengeSentence(review, challenge)),
   );
   return node;
 }

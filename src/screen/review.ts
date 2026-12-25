@@ -193,7 +193,7 @@ function burndownUntil(state: GameState, week: Week): Burndown {
 export function reviewWeek(state: GameState, week: Week): WeekReview {
   const logs = state.history.filter((d) => weekOf(d.day) === week);
   const hours = logs.flatMap((log) => log.ticks.map((tick, i) => ({ at: { day: log.day, tick: i }, tick })));
-  const issues = assignIssues(state.blocks);
+  const issues = assignIssues(state.blocks, state.term);
   const hiddenOf = (blockId: string) =>
     hours.map(({ tick }) => tick.hidden.find((h) => h.blockId === blockId) ?? null);
 

@@ -83,6 +83,8 @@ export function createGame(seed: number, factory: Factory = PLAIN): GameState {
   const blocks = MEMBERS.flatMap((member) => createBlocks(rng, member, members[member].cardHours));
   return {
     seed,
+    term: 1,
+    earlier: [],
     factory: structuredClone(factory),
     day: 1,
     morningLimit: BALANCE.morningLimit,
@@ -98,9 +100,9 @@ export function createGame(seed: number, factory: Factory = PLAIN): GameState {
       })),
       andon: factory.andon.map((spot) => ({ spot })),
       standup: factory.standup,
-      evening: false,
-      chat: null,
-      progress: false,
+      evening: factory.evening,
+      chat: factory.chat ? { attention: BALANCE.chat.attentionStart } : null,
+      progress: factory.progress,
       retro: false,
     },
     members,

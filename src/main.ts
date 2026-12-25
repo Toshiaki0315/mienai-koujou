@@ -1,6 +1,7 @@
 import './style.css';
-import { checkMember, createFactory, getResult, playDay } from './sim';
+import { checkMember, createFactory, getResult, playDay, startNextTerm } from './sim';
 import { BALANCE, MEMBERS } from './sim/balance';
+import type { GameState } from './sim/types';
 import { challengeCard } from './screen/briefing';
 import { weekClues, type Guess } from './screen/clues';
 import { playRecord, type PlayRecord } from './screen/compare';
@@ -12,6 +13,7 @@ import { reviewWeek, type Week } from './screen/review';
 import { reviewScreen } from './screen/review-screen';
 import { pickSeed, seedIn } from './screen/seed';
 import { prepareSound } from './screen/sound';
+import { termRecord, type TermRecord } from './screen/terms';
 import { weekdayOf } from './screen/words';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -25,10 +27,11 @@ function show(node: HTMLElement): void {
 
 /** 工場の課題を読んでから始める画面 */
 function showStart(seed: number): void {
+  const state = createFactory(seed);
   const main = el('main', 'start');
   const start = primaryButton('月曜の朝から始める', () => {
     prepareSound();
-    play(seed);
+    play(state);
   });
   main.append(
     el('h1', '', '見えない工場（仮題）'),
@@ -42,7 +45,29 @@ function showStart(seed: number): void {
       '',
       `あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。1日の朝に、${BALANCE.morningLimit}つまで変えられます。`,
     ),
-    challengeCard(createFactory(seed).factory.challenge),
+    challengeCard(state.factory.challenge, state.term),
+    start,
+    el('p', 'seed', `工場の番号：${seed}`),
+  );
+  show(main);
+}
+
+/** 同じ工場で続けるときの、次の2週間が始まる前の画面。terms は、これまでの期の記録 */
+function showNextTerm(state: GameState, terms: readonly TermRecord[]): void {
+  const { seed, term, factory } = state;
+  const main = el('main', 'start');
+  const start = primaryButton('月曜の朝から始める', () => play(state, terms));
+  main.append(
+    el('h1', '', `第${term}期が始まります`),
+    el(
+      'p',
+      '',
+      `次のラインの稼働開始まで、あと${BALANCE.days}日。同じ${MEMBERS.length}人に、新しいカードが${BALANCE.cardsPerMember}枚ずつ届きました。`,
+    ),
+    ...(factory.challenge === 'empty'
+      ? []
+      : [el('p', '', '前の期に置いた場は、そのまま残っています。でも、工場の様子は少し変わりました。')]),
+    challengeCard(factory.challenge, term),
     start,
     el('p', 'seed', `工場の番号：${seed}`),
   );
@@ -50,12 +75,17 @@ function showStart(seed: number): void {
 }
 
 /**
- * 10日間を通して遊ぶ。結果を決めるのはシミュレーションだけで、画面は記録を見せる。
- * last は、すぐ前に同じ工場を遊んだときの記録。答え合わせにだけ渡す
+ * 1期の10日間を通して遊ぶ。結果を決めるのはシミュレーションだけで、画面は記録を見せる。
+ * before は、これより前の期の記録。last は、すぐ前に同じ期を遊んだときの記録で、答え合わせにだけ渡す
  */
-function play(seed: number, last: PlayRecord | null = null): void {
-  let state = createFactory(seed);
-  const { challenge } = state.factory;
+function play(
+  start: GameState,
+  before: readonly TermRecord[] = [],
+  last: PlayRecord | null = null,
+): void {
+  let state = start;
+  const { seed, term } = start;
+  const { challenge } = start.factory;
   /** 週ごとの見立て */
   const guesses: Guess[] = [];
 
@@ -95,6 +125,7 @@ function play(seed: number, last: PlayRecord | null = null): void {
         (_, i) => (week - 1) * BALANCE.daysPerWeek + i + 1,
       );
       return {
+        term,
         challenge,
         guess: guesses[week - 1]!,
         clues: weekClues(days.map((day) => publicDay(state, day))),
@@ -106,10 +137,12 @@ function play(seed: number, last: PlayRecord | null = null): void {
       return;
     }
     const second = reviewWeek(state, 2);
+    const terms = [...before, termRecord(state)];
     const result = () =>
       show(
-        resultScreen(seed, getResult(state), [first, second], { challenge, guesses }, {
-          onSameFactory: () => play(seed, playRecord(state, 2)),
+        resultScreen(seed, getResult(state), [first, second], { guesses, terms }, {
+          onContinue: () => showNextTerm(startNextTerm(state), terms),
+          onSameFactory: () => play(start, before, playRecord(state, 2)),
           // 課題が変わるので、はじめの画面から始める
           onOtherFactory: () => showStart(pickSeed(seed)),
         }),

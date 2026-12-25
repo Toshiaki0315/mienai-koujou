@@ -5,19 +5,19 @@ import { describe, expect, test } from 'vitest';
 import { createFactory } from '../../src/sim';
 import type { ChallengeId, GameState, MorningAction } from '../../src/sim/types';
 import { NONE, STANDUP } from './helpers';
-import { board, busiestOn, expectNear, isOnTime, isSolved, moveTo, play, rateOf, type Plan } from './plays';
-
-/** 人がよく通る場所の1枚だけを残す */
-const gatherBoards = (state: GameState): MorningAction => {
-  const { kanban } = state.tools;
-  const extra = kanban.findLast((b) => b.spot !== busiestOn(state, 1));
-  return kanban.length > 1 && extra ? { type: 'remove', tool: 'kanban', from: extra.spot } : NONE;
-};
-
-const dropAndon = (state: GameState): MorningAction => {
-  const last = state.tools.andon.at(-1);
-  return last ? { type: 'remove', tool: 'andon', from: last.spot } : NONE;
-};
+import {
+  board,
+  dropAndon,
+  expectNear,
+  gatherBoards,
+  isOnTime,
+  isSolved,
+  moveTo,
+  play,
+  rateOf,
+  respond,
+  type Plan,
+} from './plays';
 
 /** 1週目に、課題に合わせて場を直す */
 const FIXES: Record<ChallengeId, Plan> = {
@@ -26,15 +26,6 @@ const FIXES: Record<ChallengeId, Plan> = {
   scattered: { 1: STANDUP, 2: gatherBoards, 3: gatherBoards },
   noisy: { 1: STANDUP, 2: board, 3: dropAndon, 4: dropAndon, 5: dropAndon },
   quiet: { 2: board },
-};
-
-/** 2週目の出来事に応える */
-const respond = (state: GameState): MorningAction => {
-  const type = state.factory.incident?.type;
-  if (type === 'novelty' && state.day === 6) return { type: 'place', tool: 'progress' };
-  if (type === 'trip' && state.day === 6) return { type: 'place', tool: 'chat' };
-  if (type === 'trip' && state.day === 8) return { type: 'remove', tool: 'chat' };
-  return type === 'detour' && state.day === 7 ? moveTo(6)(state) : NONE;
 };
 
 /** 間に合う割合と、課題を解決できる割合。SPEC.md 6章の表と同じ、課題ごとに200の工場で測った */

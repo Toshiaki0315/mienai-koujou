@@ -186,6 +186,8 @@ export const BALANCE = {
     /** 知らせが鳴りすぎる工場では、第2週にあんどんで手が止まる時間も減らす */
     andonLimit: 1,
   },
+  /** 続けて遊ぶとき、次の期の始まりに、信頼が戻るところ。これより低い人だけが上がる */
+  nextTerm: { trustAtLeast: 50 },
   incident: {
     day: 6,
     /** 出張の日数 */

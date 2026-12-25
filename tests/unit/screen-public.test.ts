@@ -109,12 +109,12 @@ describe('昼の画面に渡すもの', () => {
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない
-    const revealing = /\/(review|review-words|review-screen|result-screen|bars|burndown|hints|compare|trace)\.ts$/;
-    expect(Object.keys(files).filter((path) => revealing.test(path))).toHaveLength(9);
+    const revealing = /\/(review|review-words|review-screen|result-screen|bars|burndown|hints|compare|trace|terms)\.ts$/;
+    expect(Object.keys(files).filter((path) => revealing.test(path))).toHaveLength(10);
     expect(Object.keys(files).length).toBeGreaterThan(10);
     for (const [path, source] of Object.entries(files)) {
       if (path.endsWith('/public-day.ts') || revealing.test(path)) continue;
-      expect(source, path).not.toMatch(/from '\.\/(review|result|bars|burndown|hints|compare|trace)/);
+      expect(source, path).not.toMatch(/from '\.\/(review|result|bars|burndown|hints|compare|trace|terms)/);
       for (const [, names, from] of source.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {
         if (!from!.includes('/sim')) continue;
         expect(['../sim/types', '../sim/balance'], path).toContain(from);

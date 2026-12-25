@@ -112,9 +112,10 @@ describe('夕方のひとこと', () => {
     today: HelpPair[],
     before: { pairs: HelpPair[]; operated: boolean }[] = [],
     operated = true,
+    term = 1,
   ) => {
     const events = today.map((p) => ({ type: 'solved_together', ...p }) as const);
-    const view = { hours: [{ events }], solvedBefore: before, operated } as unknown as PublicDay;
+    const view = { term, hours: [{ events }], solvedBefore: before, operated } as unknown as PublicDay;
     return eveningNote(view);
   };
   const first = pair('tanaka', 'sato');
@@ -139,6 +140,22 @@ describe('夕方のひとこと', () => {
     expect(note([pair('sato', 'tanaka')], before).text).toMatch(/6人全員/);
     const all = [{ pairs: [...five, pair('sato', 'tanaka')], operated: true }];
     expect(note([pair('sato', 'tanaka')], all).text).not.toMatch(/6人全員/);
+  });
+
+  test('続けて遊んでいるときは、前の期にもあったことを、初めてとは言わない', () => {
+    const all = [
+      note([first], [], true, 2),
+      note([first], [busyDay], false, 2),
+      note([pair('suzuki', 'sato')], [busyDay, quietDay], true, 2),
+      note([first, first, first, first], [busyDay], true, 2),
+      note([first], [busyDay], true, 2),
+      note([], [busyDay], true, 2),
+    ].map((n) => n.text);
+    expect(all[0]).toBe('この期で初めて、助け合いで困りごとが解けました');
+    for (const text of all) {
+      expect(text).toMatch(/この期[でに]/);
+      expect(text).not.toMatch(/このチーム|これまで/);
+    }
   });
 
   test('1件もなかった日も、責めることばを出さない', () => {

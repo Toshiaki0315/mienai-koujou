@@ -1,4 +1,4 @@
-// できあがった dist/index.html を、ほんとうのブラウザで file:// から開き、10日間を最後まで遊ぶ。
+// できあがった dist/index.html を、ほんとうのブラウザで file:// から開き、10日間を最後まで遊んで、次の期へも続ける。
 // 1280×800 と幅390px で、エラー、外への通信、横へのはみ出しがないことを確かめる。
 // 使い方: npm run build のあとに npm run smoke。Chrome の場所は CHROME_PATH で変えられる。
 
@@ -117,8 +117,9 @@ async function play({ width, height, calm, seed, plan }) {
     /** 画面の出だしのことば。どこで止まったかを知る手がかりにする */
     const whereAmI = () =>
       run(`document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => '（読み取れません）');
+    // スマートフォンの設定では、はみ出すと innerWidth も広がるので、決めた幅と比べる
     const fits = (where) =>
-      expectTrue(`${where}が横にはみ出しています`, 'document.documentElement.scrollWidth <= innerWidth');
+      expectTrue(`${where}が横にはみ出しています`, `document.documentElement.scrollWidth <= ${width}`);
 
     for (const domain of ['Page', 'Runtime', 'Network']) await send(`${domain}.enable`);
     const mobile = width < 768;
@@ -136,6 +137,18 @@ async function play({ width, height, calm, seed, plan }) {
       );
       await run(HELPERS);
       await fits('はじめの画面');
+      await playTerm(plan);
+      await expectTrue('1期目に、期の表が出ています', `!document.querySelector('.terms')`);
+
+      // 続けると、次の期も最後まで遊べる
+      await run(`press('この工場で続ける')`);
+      await expectTrue('次の期の始まりの画面が出ていません', `document.body.innerText.includes('第2期が始まります')`);
+      await fits('次の期の始まりの画面');
+      await playTerm({});
+      await expectTrue('これまでの期が並んでいません', `document.querySelectorAll('.terms tbody tr').length === 2`);
+      await expectTrue('第3期へ進むボタンがありません', `!!find('第3期へ')`);
+    };
+    const playTerm = async (plan) => {
       await run(`press('月曜の朝から始める')`);
 
       for (let day = 1; day <= 10; day++) {
@@ -227,7 +240,7 @@ const results = await Promise.all(
 );
 results.forEach((problems, i) => {
   const { name } = SCREENS[i];
-  if (!problems.length) console.log(`${name}：10日間を最後まで遊べました`);
+  if (!problems.length) console.log(`${name}：10日間を最後まで遊び、次の期も続けられました`);
   else console.error(`${name}：問題があります\n- ${problems.join('\n- ')}`);
 });
 process.exit(results.some((problems) => problems.length) ? 1 : 0);

@@ -33,7 +33,7 @@ export function postMoods(
   { state, troubledHours }: Today,
   events: readonly SimEvent[],
 ): Record<MemberId, Mood | null> {
-  const rng = createRng((state.seed * 1000 + state.day) ^ MOOD_STREAM);
+  const rng = createRng((state.seed * 1000 + (state.term - 1) * BALANCE.days + state.day) ^ MOOD_STREAM);
   const relieved = relievedBy(events, (id) => state.blocks.find((b) => b.id === id)!.needs);
   return forEachMember((m) => {
     const hours = troubledHours[m];

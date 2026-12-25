@@ -6,7 +6,7 @@ import { getResult, playDay } from '../../src/sim';
 import { BALANCE, MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import type { GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
 import { goalsOf, reviewWeek } from '../../src/screen/review';
-import { NONE } from './helpers';
+import { NONE, STANDUP } from './helpers';
 
 export type Step = MorningAction | ((state: GameState) => MorningAction);
 export type Plan = Record<number, Step>;
@@ -42,6 +42,53 @@ export const moveTo =
     if (!kanban.length || kanban.some((b) => b.spot === spot)) return NONE;
     return { type: 'move', tool: 'kanban', from: kanban[0]!.spot, spot };
   };
+
+/** 人がよく通る場所の1枚だけを残す */
+export const gatherBoards = (state: GameState): MorningAction => {
+  const { kanban } = state.tools;
+  const extra = kanban.findLast((b) => b.spot !== busiestOn(state, 1));
+  return kanban.length > 1 && extra ? { type: 'remove', tool: 'kanban', from: extra.spot } : NONE;
+};
+
+export const dropAndon = (state: GameState): MorningAction => {
+  const last = state.tools.andon.at(-1);
+  return last ? { type: 'remove', tool: 'andon', from: last.spot } : NONE;
+};
+
+/** 2週目の出来事に応える */
+export const respond = (state: GameState): MorningAction => {
+  const type = state.factory.incident?.type;
+  if (type === 'novelty' && state.day === 6) return { type: 'place', tool: 'progress' };
+  if (type === 'trip' && state.day === 6) return { type: 'place', tool: 'chat' };
+  if (type === 'trip' && state.day === 8) return { type: 'remove', tool: 'chat' };
+  return type === 'detour' && state.day === 7 ? moveTo(6)(state) : NONE;
+};
+
+/** 続けて遊ぶときの1週目。足りない場を足し、増えすぎた場を減らし、人の通る所へかんばんを動かす */
+const repair = (state: GameState): MorningAction => {
+  const { day, tools } = state;
+  if (!tools.standup) return STANDUP;
+  if (tools.andon.length) return dropAndon(state);
+  if (day === 1) return NONE;
+  if (!tools.kanban.length) return board(state);
+  return tools.kanban.length > 1 ? gatherBoards(state) : moveTo(1)(state);
+};
+
+/** 続けて遊ぶときの2週目。もうある場は、置き直さない */
+const answer = (state: GameState): MorningAction => {
+  const { chat, progress } = state.tools;
+  const action = respond(state);
+  const isThere = action.type === 'place' && (action.tool === 'chat' ? chat : progress);
+  return isThere ? NONE : action;
+};
+
+const everyDay = (step: Step): Plan =>
+  Object.fromEntries(Array.from({ length: BALANCE.days }, (_, i) => [i + 1, step]));
+const isFirstWeek = ({ day }: GameState) => day <= BALANCE.daysPerWeek;
+/** 1週目に場を直すだけ */
+export const REPAIR = everyDay((s) => (isFirstWeek(s) ? repair(s) : NONE));
+/** 1週目に場を直し、2週目の出来事にも応える */
+export const REPAIR_AND_ANSWER = everyDay((s) => (isFirstWeek(s) ? repair(s) : answer(s)));
 
 export function play(start: GameState, plan: Plan): GameState {
   let state = start;

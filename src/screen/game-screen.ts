@@ -117,6 +117,8 @@ export class GameScreen {
   private readonly days = el('ol', 'days');
   private readonly clock = el('strong');
   private readonly remaining = el('span', 'remaining');
+  /** 続けて遊んでいるときの、何期目か */
+  private readonly term = el('span', 'term');
   private readonly controls = el('div', 'controls');
   private readonly tools = el('div');
   /** 工場の課題と、2週目の出来事 */
@@ -149,7 +151,9 @@ export class GameScreen {
     const clock = el('p', 'clock');
     clock.append(this.clock, this.remaining);
     const header = el('header', 'bar');
-    header.append(el('h1', '', '見えない工場'), this.days, clock);
+    const title = el('h1', '', '見えない工場');
+    title.append(this.term);
+    header.append(title, this.days, clock);
     this.records.setAttribute('aria-live', 'polite');
     const side = el('aside', 'side');
     side.append(this.tools, this.situation, this.cards, this.recordSection);
@@ -171,7 +175,7 @@ export class GameScreen {
     this.root.dataset.phase = 'morning';
     this.stage.allowPeople(false);
     this.stage.describe('朝の工場の床。場を置く場所を選べます');
-    this.showDate(view.day);
+    this.showDate(view);
     this.showSituation(view);
     this.showRecords([]);
     this.recordSection.hidden = true;
@@ -309,7 +313,7 @@ export class GameScreen {
     this.stage.markSpot(null);
     this.stage.allowPeople(true);
     this.stage.describe(`昼の工場の床。${MEMBERS.length}人の動きが見えます`);
-    this.showDate(view.day);
+    this.showDate(view);
     this.showSituation(view);
     this.showTools(view.tools);
     this.recordSection.hidden = false;
@@ -436,7 +440,7 @@ export class GameScreen {
 
   // ---- 共通 ----
 
-  private showDate(day: number): void {
+  private showDate({ term, day }: PublicMorning | PublicDay): void {
     this.days.replaceChildren(
       ...Array.from({ length: BALANCE.days }, (_, i) => {
         const item = el('li', i + 1 < day ? 'past' : '', weekdayOf(i + 1));
@@ -445,6 +449,7 @@ export class GameScreen {
       }),
     );
     setText(this.remaining, `今日を入れて、あと${BALANCE.days - day + 1}日`);
+    setText(this.term, term === 1 ? '' : `第${term}期`);
   }
 
   private showSituation(view: PublicSituation): void {

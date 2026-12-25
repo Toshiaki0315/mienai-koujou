@@ -79,6 +79,9 @@ export interface Factory {
   kanban: SpotId[];
   andon: SpotId[];
   standup: boolean;
+  evening: boolean;
+  chat: boolean;
+  progress: boolean;
   incident: Incident | null;
 }
 
@@ -276,8 +279,12 @@ export interface DayLog {
 
 export interface GameState {
   seed: number;
+  /** 何期目か。1期は2週間。続けて遊ぶたびに1つ増える */
+  term: number;
+  /** 前の期の、最後の1週間の記録。1期目なら空。次の月曜の朝に、先週のこととして見せるため */
+  earlier: readonly DayLog[];
   factory: Factory;
-  /** 次に始まる日。1 から 10。11 なら終了 */
+  /** その期の、次に始まる日。1 から 10。11 なら終了 */
   day: number;
   /** 1日の朝にできる操作の数 */
   morningLimit: number;

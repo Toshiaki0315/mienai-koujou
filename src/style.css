@@ -220,6 +220,11 @@ h2:focus-visible {
   font-size: 0.875rem;
 }
 
+.term:not(:empty) {
+  margin-left: 0.625rem;
+  font-size: 0.875rem;
+}
+
 .stage {
   grid-area: stage;
   position: relative;
@@ -1435,6 +1440,7 @@ i.done {
 }
 
 .changes table,
+.terms table,
 .clue-table table {
   width: 100%;
   border-collapse: collapse;
@@ -1442,6 +1448,7 @@ i.done {
 }
 
 .changes :is(th, td),
+.terms :is(th, td),
 .clue-table :is(th, td) {
   padding: 0.375rem 0.75rem 0.375rem 0;
   border-top: 1px solid var(--rule);
@@ -1451,6 +1458,7 @@ i.done {
 }
 
 .changes thead :is(th, td),
+.terms thead th,
 .clue-table thead th {
   border-top: 0;
   color: var(--ink-soft);
@@ -1770,6 +1778,35 @@ i.done {
   margin-top: 0;
 }
 
+.next-term {
+  display: grid;
+  gap: 0.625rem;
+}
+
+/* これまでの期 */
+
+.terms {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.terms tbody th,
+.terms td:nth-child(n + 3) {
+  white-space: nowrap;
+}
+
+.terms td b {
+  margin-left: 0.625rem;
+  padding-left: 0.375rem;
+  border-left: 5px solid var(--unseen);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.terms td .solved {
+  border-color: var(--seen);
+}
+
 @media (max-width: 60rem) {
   .game {
     grid-template:
@@ -1862,6 +1899,12 @@ i.done {
   .totals,
   .stats {
     grid-template-columns: 1fr;
+  }
+
+  .terms td b {
+    display: block;
+    width: fit-content;
+    margin-left: 0;
   }
 
   .bars li {
