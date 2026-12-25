@@ -44,6 +44,10 @@ function solve(hour: Hour, block: Block, by: 'help' | 'alone'): void {
   block.solvedAt = { ...hour.now };
   block.solvedBy = by;
   hour.events.push({ type: 'solved', blockId: block.id, owner: block.owner, by });
+  if (block.lamps.length) {
+    block.lamps = [];
+    hour.events.push({ type: 'andon_off', blockId: block.id, owner: block.owner });
+  }
   if (board) writeCard(hour, board, block.owner, null);
 }
 

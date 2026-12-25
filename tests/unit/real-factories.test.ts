@@ -45,7 +45,7 @@ const MEASURED: Record<ChallengeId, Record<'fixed' | 'answered', [onTime: number
   empty: { fixed: [0.75, 0.66], answered: [0.87, 0.96] },
   unread: { fixed: [0.65, 0.54], answered: [0.85, 0.87] },
   scattered: { fixed: [0.68, 0.58], answered: [0.81, 0.87] },
-  noisy: { fixed: [0.73, 0.67], answered: [0.89, 0.94] },
+  noisy: { fixed: [0.71, 0.61], answered: [0.83, 0.89] },
   quiet: { fixed: [0.64, 0.48], answered: [0.81, 0.79] },
 };
 

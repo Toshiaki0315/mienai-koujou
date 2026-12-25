@@ -36,11 +36,12 @@ import {
   type DayScript,
   type HelpScene,
   type Highlight,
+  type LampChange,
   type RecordLine,
   type SlowSpan,
 } from './script';
 import { HELP_SECONDS, RETRO_SECONDS } from './playback';
-import { actionLabel, ELSEWHERE, retroWords, san, TOOL_NAME } from './words';
+import { actionLabel, ELSEWHERE, retroWords, san, SPOT_NAME, TOOL_NAME } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
@@ -137,6 +138,7 @@ class ScriptWriter {
   private readonly legs: DayScript['legs'] = forEachMember(() => []);
   private readonly cues: Cue[] = [];
   private readonly cardChanges: CardChange[] = [];
+  private readonly lampChanges: LampChange[] = [];
   private readonly records: RecordLine[] = [];
   private readonly slow: SlowSpan[] = [];
   private readonly highlights: Highlight[] = [];
@@ -160,7 +162,7 @@ class ScriptWriter {
   }
 
   write(checkedAt?: number): DayScript {
-    const { view, legs, cues, cardChanges, records, highlights, helps } = this;
+    const { view, legs, cues, cardChanges, lampChanges, records, highlights, helps } = this;
     const start = forEachMember((m) => standingPoint(this.at[m]));
     for (const action of view.actions) this.record(null, 0, actionLabel(action)!);
     if (view.check) {
@@ -179,6 +181,7 @@ class ScriptWriter {
       start,
       cues,
       cardChanges,
+      lampChanges,
       records: records.sort((a, b) => a.at - b.at),
       slow: mergeSpans(this.slow),
       helps,
@@ -319,8 +322,11 @@ class ScriptWriter {
           ? (arrivals.get(member)?.get(spot) ?? tick)
           : tick + { meeting: MEETING, desk: DESK }[kind].ring;
       this.cues.push({ type: 'ring', from, to: from + RING_HOURS, member, spot });
-      this.record(tick, from, `${san(member)}が、あんどんを鳴らした「${issue.text}」`);
+      this.lampChanges.push({ at: from, member, spot });
+      this.record(tick, from, `${san(member)}が、${SPOT_NAME[spot]}のあんどんを鳴らした「${issue.text}」`);
     }
+    for (const { member } of find(now.hour, 'lamp_off'))
+      this.lampChanges.push({ at: this.solvedTime(tick), member, spot: null });
   }
 
   private post({ tick, hour, kind }: Now): void {

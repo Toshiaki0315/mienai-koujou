@@ -14,7 +14,7 @@ import {
   type Choosing,
   type Pick,
 } from './morning';
-import type { HeldRetro, PublicCard, PublicTools } from './public-day';
+import type { HeldRetro, Lamp, PublicCard, PublicTools } from './public-day';
 import type { RecordLine } from './script';
 import {
   HABIT_VERB,
@@ -42,8 +42,8 @@ const TOOLS: readonly { id: ToolId; note: string; how: string; cost: string }[] 
   },
   {
     id: 'andon',
-    note: '鳴らすと、みんなに聞こえる',
-    how: '困った人が、そばにいるときに鳴らします',
+    note: '困ったら、鳴らして知らせる灯り',
+    how: '困った人が、そばにいるときに鳴らします。入口、通路、給茶機なら、工場のどこにいても聞こえます。部署の中や会議室では、そこにいる人にだけ聞こえます。灯りは、解けるまでついています',
     cost: '鳴るたびに、気づいた人の手が止まります。動かした日は、探す時間もかかります',
   },
   {
@@ -97,13 +97,22 @@ export function section(title: string, body: HTMLElement): HTMLElement {
   return node;
 }
 
-/** 昼と夕方に見せる、置いてある場 */
-export function toolList(tools: PublicTools): HTMLElement {
+/** そこのあんどんを鳴らして、まだ解けていない人。灯りがついていなければ空 */
+function litBy(lamps: readonly Lamp[], spot: SpotId): string {
+  const people = lamps.filter((l) => l.spot === spot).map((l) => san(l.member));
+  return people.length ? `${people.join('と')}の灯りがついたまま` : '';
+}
+
+/** 昼と夕方に見せる、置いてある場。lamps は、灯りがついたままのあんどん */
+export function toolList(tools: PublicTools, lamps: readonly Lamp[]): HTMLElement {
   const placed = TOOLS.flatMap(({ id }) => {
-    if (isSpotTool(id))
-      return tools[id].length
-        ? [`${TOOL_NAME[id]}（${tools[id].map((spot) => SPOT_NAME[spot]).join('、')}）`]
-        : [];
+    if (isSpotTool(id)) {
+      const places = tools[id].map((spot) => {
+        const lit = id === 'andon' && litBy(lamps, spot);
+        return lit ? `${SPOT_NAME[spot]}：${lit}` : SPOT_NAME[spot];
+      });
+      return places.length ? [`${TOOL_NAME[id]}（${places.join('、')}）`] : [];
+    }
     return tools[id] ? [`${TOOL_NAME[id]}（${whenAndWhere(tools, id)}）`] : [];
   });
   const list = el('ul', 'places');
@@ -125,6 +134,8 @@ export function retroSummary({ day, note }: HeldRetro, today: number): HTMLEleme
 }
 
 export interface Chooser extends Choosing {
+  /** 灯りがついたままのあんどん */
+  lamps: readonly Lamp[];
   /** 場所を選んでいる途中のボタン */
   picking: Pick | null;
   /** まだ操作を足せるか */
@@ -153,7 +164,7 @@ export function toolChooser(chooser: Chooser): HTMLElement {
 
 function toolItem(
   { id, note, how, cost }: (typeof TOOLS)[number],
-  { day, tools, chosen, picking, hasRoom, opened, onChoose, onPoint }: Chooser,
+  { day, tools, lamps, chosen, picking, hasRoom, opened, onChoose, onPoint }: Chooser,
 ): HTMLElement {
   const verbButton = (pick: Pick) => {
     const { tool, verb, from } = pick;
@@ -207,7 +218,10 @@ function toolItem(
     // 床の上の場を押したときに、ここへ移れるようにする
     row.dataset.spot = spot;
     row.tabIndex = -1;
-    row.append(el('span', '', SPOT_NAME[spot]), verbs(picks.filter((p) => p.from === spot), '今朝置きます'));
+    const place = el('span', '', SPOT_NAME[spot]);
+    const lit = id === 'andon' && litBy(lamps, spot);
+    if (lit) place.append(el('small', 'lit', lit));
+    row.append(place, verbs(picks.filter((p) => p.from === spot), '今朝置きます'));
     for (const type of ['pointerenter', 'focusin']) row.addEventListener(type, () => onPoint(spot));
     for (const type of ['pointerleave', 'focusout']) row.addEventListener(type, () => onPoint(null));
     item.append(row);

@@ -29,6 +29,7 @@ export const ACTIVITY_LABEL: Readonly<Record<Activity, string>> = {
 export const CAUSE_LABEL: Readonly<Record<Cause, string>> = {
   no_place: '伝える場がなかった',
   unnoticed: '本人もまだ気づいていなかった',
+  unheard: 'あんどんの音が、届いていなかった',
   ignored: '知らせが埋もれていた',
   confused: 'ボードごとに内容が違っていた',
   elsewhere: '別のボードにだけ書いてあった',
@@ -59,6 +60,8 @@ export function reasonSentence({ cause, onBoard }: Reason): string {
       return '伝える場がありませんでした';
     case 'unnoticed':
       return '本人も、まだ気づいていませんでした';
+    case 'unheard':
+      return 'あんどんは鳴りましたが、解ける人のいる所までは聞こえませんでした';
     case 'ignored':
       return '知らせは出ていましたが、埋もれていました';
     case 'confused':
@@ -218,6 +221,7 @@ export const RANK_SENTENCE: Readonly<Record<GameResult['rank'], string>> = {
 export const QUESTION: Readonly<Record<Cause, string>> = {
   no_place: 'あなたの現場で、困りごとを出せる場はどこですか',
   unnoticed: '「順調です」の前に、進み具合を確かめる機会はありますか',
+  unheard: 'その知らせは、助けられる人のいる所まで届いていますか',
   ignored: '鳴っても、誰も顔を上げなくなった知らせはありませんか',
   confused: '同じことが、場所によって違って書かれていませんか',
   elsewhere: '1か所を見れば、今の困りごとがすべてわかるようになっていますか',

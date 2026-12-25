@@ -9,13 +9,21 @@ function forgetBoardVisits(state: GameState): void {
   for (const block of state.blocks) {
     block.overlooked = false;
     block.notUpdated = false;
-    if (block.overload !== 'ignored') block.overload = null;
+    if (block.overload === 'confused' || block.overload === 'elsewhere') block.overload = null;
   }
 }
 
 /** 知らせの場をなくしたら、そこで埋もれたことも忘れる */
 function forgetIgnored(state: GameState): void {
   for (const block of state.blocks) if (block.overload === 'ignored') block.overload = null;
+}
+
+/** あんどんを動かすか外したら、そこでついていた灯りは消える。届かなかったことも忘れる */
+function putOutLamps(state: GameState, spot: SpotId): void {
+  for (const block of state.blocks) {
+    block.lamps = block.lamps.filter((s) => s !== spot);
+    if (block.overload === 'unheard' && !block.lamps.length) block.overload = null;
+  }
 }
 
 /** 動かすか外す場が、置いた順の何番目か。1つだけなら from はなくてもよい */
@@ -58,6 +66,7 @@ function applyToSpot(ledger: Ledger, action: SpotAction): void {
   }
 
   const index = whichOne(placed, tool, action.from);
+  if (tool === 'andon') putOutLamps(state, placed[index]!.spot);
   if (action.type === 'remove') {
     placed.splice(index, 1);
     if (tool === 'andon') forgetIgnored(state);

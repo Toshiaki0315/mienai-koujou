@@ -40,7 +40,7 @@ npm run accept    # 合格テスト。src/sim/ を変えたら通します
 npm run smoke     # できた dist/index.html を Chrome で開き、10日間を最後まで遊びます
 ```
 
-`SPEC.md` 8章の段階1から24は、すべて終わっています。次は、10章の試遊です。
+`SPEC.md` 8章の段階1から25は、すべて終わっています。次は、10章の試遊です。
 
 Claude Code に頼むときは、このフォルダで `claude` を起動します。決めごとは `CLAUDE.md` から毎回読まれます。
 

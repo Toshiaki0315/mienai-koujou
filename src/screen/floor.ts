@@ -1,6 +1,6 @@
 // 工場の床を Canvas 2D の図形だけで描く。文字は HTML に任せ、ここでは人の頭文字だけを描く。
 
-import { MEMBERS } from '../sim/balance';
+import { isHeardByAll, MEMBERS } from '../sim/balance';
 import type { MemberId, SpotId } from '../sim/types';
 import { box, type Ctx } from './brush';
 import { MAX_ZOOM } from './camera';
@@ -10,6 +10,7 @@ import { drawRoom } from './draw-room';
 import { deskY, drawAndon, drawBoard, drawDesk, drawFootprints } from './draw-things';
 import type { BoardView, Footprints } from './evening';
 import { COLS, ROWS, SPOT } from './layout';
+import type { Lamp } from './public-day';
 import type { Cue, Focus, Knot, Pose, Trail } from './script';
 
 export interface Scene {
@@ -18,6 +19,8 @@ export interface Scene {
   footprints: Footprints | null;
   boards: readonly BoardView[];
   andon: readonly SpotId[];
+  /** 鳴ったあと、灯りがついたままのもの */
+  lamps: readonly Lamp[];
   /** 席で使う道具。チャットは画面の色、進み具合表は机の上の紙で示す */
   chat: boolean;
   progress: boolean;
@@ -67,7 +70,12 @@ export class Floor {
     for (const spot of scene.andon) {
       const ring = scene.cues.find((c) => c.type === 'ring' && c.spot === spot);
       const progress = ring ? (scene.time - ring.from) / (ring.to - ring.from) : null;
-      drawAndon(ctx, SPOT[spot], progress, scene.boards.some((b) => b.spot === spot));
+      drawAndon(ctx, SPOT[spot], {
+        ringing: progress,
+        isLit: scene.lamps.some((l) => l.spot === spot),
+        isLoud: isHeardByAll(spot),
+        hasBoard: scene.boards.some((b) => b.spot === spot),
+      });
     }
 
     const { poses, focus, trails, knots } = scene;

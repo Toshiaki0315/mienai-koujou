@@ -795,6 +795,17 @@ section.retro-note h2 {
   outline: none;
 }
 
+.placed .lit {
+  display: block;
+  color: var(--ink-soft);
+}
+
+/* 灯りの説明が長くても、ボタンの文字は折り返さない */
+.placed button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .verbs button {
   padding-inline: 0.875rem;
 }

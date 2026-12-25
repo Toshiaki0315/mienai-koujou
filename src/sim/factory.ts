@@ -36,7 +36,7 @@ function startingTools(rng: Rng, challenge: ChallengeId): Omit<Factory, 'challen
     case 'scattered':
       return { ...nothing, kanban: shuffled(rng, SHARED_SPOTS) };
     case 'noisy':
-      return { ...nothing, andon: ['line', 'itdesk', 'lab'] };
+      return { ...nothing, andon: [...SHARED_SPOTS] };
     case 'quiet':
       return { ...nothing, standup: true };
   }

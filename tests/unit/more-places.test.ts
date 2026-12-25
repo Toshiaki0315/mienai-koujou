@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { createGame, playDay } from '../../src/sim';
-import { BALANCE, MEMBERS } from '../../src/sim/balance';
+import { BALANCE, MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import { overloadOf } from '../../src/sim/hidden';
 import type { GameState, MorningAction, SpotId } from '../../src/sim/types';
 import {
@@ -188,11 +188,12 @@ describe('片方のボードにだけ書いてあるとき（抜け）', () => {
 });
 
 describe('知らせが多すぎるとき（無視）', () => {
-  /** 佐藤さんが、席の横のあんどんを鳴らせる工場 */
+  /** 佐藤さんが、通りがかりに、全員に聞こえるあんどんを鳴らせる工場 */
   const ring = (seed: number, more: SpotId[], chat = false) => {
     const state = calmGame(seed, 100);
     addOpenBlock(state, 'sato', 'tanaka', { noticed: true });
-    state.tools.andon = ['line' as const, ...more].map((spot) => ({ spot }));
+    state.members.sato.habits = [...SHARED_SPOTS];
+    state.tools.andon = ['tea' as const, ...more].map((spot) => ({ spot }));
     if (chat) state.tools.chat = { attention: BALANCE.chat.attentionStart };
     return state;
   };
@@ -202,7 +203,7 @@ describe('知らせが多すぎるとき（無視）', () => {
     states.filter((s) => countOf(s, 'help_started')).length / states.length;
 
   test('あんどんが1つだけなら、鳴れば必ず気づく。増えるほど気づかれない', () => {
-    const rates = [rungDays([]), rungDays(['meeting']), rungDays(['meeting', 'lab'])].map(helpedRate);
+    const rates = [rungDays([]), rungDays(['corridor']), rungDays(['corridor', 'entrance'])].map(helpedRate);
     expect(rates[0]).toBe(1);
     expect(rates[1]).toBeLessThan(0.85);
     expect(rates[2]).toBeLessThan(rates[1]!);
@@ -210,7 +211,7 @@ describe('知らせが多すぎるとき（無視）', () => {
 
   test('気に留めなかった人は手を止めない。その詰まりは、埋もれたことが理由になる', () => {
     let ignored = 0;
-    for (const state of rungDays(['meeting', 'lab'])) {
+    for (const state of rungDays(['corridor', 'entrance'])) {
       if (countOf(state, 'help_started')) continue;
       ignored++;
       // 鳴らした人のほかの5人のうち、少なくとも1人は気に留めていない
@@ -222,7 +223,7 @@ describe('知らせが多すぎるとき（無視）', () => {
 
   test('誰かが気に留めなかったときだけ、次の日にもう一度鳴らせる', () => {
     let again = 0;
-    for (const state of rungDays(['meeting', 'lab'])) {
+    for (const state of rungDays(['corridor', 'entrance'])) {
       if (countOf(state, 'help_started')) continue;
       if (countOf(playDay(state, NONE), 'andon_rung') > 1) again++;
     }

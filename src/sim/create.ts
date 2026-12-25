@@ -54,6 +54,7 @@ function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): 
       noticed: false,
       noticedAt: null,
       rung: false,
+      lamps: [],
       unsaid: false,
       overlooked: false,
       notUpdated: false,

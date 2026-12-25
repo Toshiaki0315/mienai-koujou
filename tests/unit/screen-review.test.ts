@@ -126,7 +126,7 @@ describe('1週間のまとめ', () => {
   });
 
   test('いちばん長い理由。同じ長さなら5章の表で上にあるもの、なければ null', () => {
-    const none: Record<Cause, number> = { no_place: 0, unnoticed: 0, ignored: 0, confused: 0, elsewhere: 0, no_chance: 0, stale: 0, unsaid: 0 };
+    const none: Record<Cause, number> = { no_place: 0, unnoticed: 0, unheard: 0, ignored: 0, confused: 0, elsewhere: 0, no_chance: 0, stale: 0, unsaid: 0 };
     expect(longestCause(none)).toBeNull();
     expect(longestCause({ ...none, unsaid: 3, stale: 5 })).toBe('stale');
     expect(longestCause({ ...none, unsaid: 5, stale: 5, unnoticed: 5 })).toBe('unnoticed');

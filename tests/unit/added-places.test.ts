@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFactory, createGame } from '../../src/sim';
 import { isSpotTool } from '../../src/sim/balance';
-import type { GameState, MorningAction } from '../../src/sim/types';
+import type { GameState, MorningAction, SpotId } from '../../src/sim/types';
 import { NONE, RETRO, SEEDS, STANDUP } from './helpers';
 import { board, busiestOn, expectNear, isOnTime, isSolved, moveTo, play, rateOf, type Plan } from './plays';
 
@@ -54,6 +54,14 @@ describe('あとから足した場', () => {
     const changed = factories.map((f) => play(f, { ...onlyBoard, 5: RETRO, 6: follow }));
     expect(rateOf(changed, isOnTime)).toBeGreaterThanOrEqual(rateOf(kept, isOnTime) + 0.05);
     expect(rateOf(changed, isSolved)).toBeGreaterThanOrEqual(rateOf(kept, isSolved) + 0.08);
+  });
+
+  test('朝会に足すあんどんは、部署の中より、みんなが通る場所のほうがずっと効く', () => {
+    const rate = (spot: (state: GameState) => SpotId) =>
+      onTime({ 1: STANDUP, 2: (state) => ({ type: 'place', tool: 'andon', spot: spot(state) }) });
+    const loud = rate((state) => busiestOn(state, 1));
+    expectNear(loud, 0.38, '人がよく通る場所');
+    expect(rate(() => 'line')).toBeLessThanOrEqual(loud - 0.25);
   });
 
   test('朝会で言い出せなかった人も、同じ日にあんどんなら鳴らせる', () => {

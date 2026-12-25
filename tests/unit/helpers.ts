@@ -55,6 +55,7 @@ export function addOpenBlock(
     stuckHours: 0,
     noticed: false,
     noticedAt: null,
+    lamps: [],
     rung: false,
     unsaid: false,
     overlooked: false,

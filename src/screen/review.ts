@@ -109,6 +109,7 @@ export interface WeekReview {
 export const CAUSES: readonly Cause[] = [
   'no_place',
   'unnoticed',
+  'unheard',
   'ignored',
   'confused',
   'elsewhere',

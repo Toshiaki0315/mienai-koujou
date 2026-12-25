@@ -34,6 +34,9 @@ export const isSpotTool = (tool: ToolId): tool is SpotTool => tool === 'kanban' 
 /** 誰もが通りうる共用の場所 */
 export const SHARED_SPOTS: readonly SpotId[] = ['entrance', 'corridor', 'tea'];
 
+/** そこであんどんを鳴らせば、工場のどこにいても聞こえるか。部署の中や会議室の音は、外まで届かない */
+export const isHeardByAll = (spot: SpotId): boolean => SHARED_SPOTS.includes(spot);
+
 /** 席の横にある場所。同じ部署の2人は、同じ場所のそばに座る */
 const DEPT_SPOT: Readonly<Record<DeptId, SpotId>> = { line: 'line', it: 'itdesk', qa: 'lab' };
 export const OWN_SPOT = forEachMember((m) => DEPT_SPOT[DEPT[m]]);
@@ -181,7 +184,7 @@ export const BALANCE = {
     /** 解決のめやす。第2週の、見えなかった時間の合計 */
     hiddenLimit: 20,
     /** 知らせが鳴りすぎる工場では、第2週にあんどんで手が止まる時間も減らす */
-    andonLimit: 2,
+    andonLimit: 1,
   },
   incident: {
     day: 6,

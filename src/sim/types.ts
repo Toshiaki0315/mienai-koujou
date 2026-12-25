@@ -43,11 +43,12 @@ export type Activity = 'work' | 'stuck' | 'help' | 'done';
 export type HiddenCause = 'no_place' | 'unnoticed' | 'no_chance' | 'stale' | 'unsaid';
 
 /**
- * 場が多すぎて伝わらなかったこと。HiddenCause に重ねて記録する。
+ * 本人が出したのに、伝わらなかったこと。HiddenCause に重ねて記録する。
+ * unheard は、あんどんの音が、解ける人のいる所まで届かなかった。
  * ignored は、知らせが埋もれて気に留めてもらえなかった。confused は、ボードごとに札が食い違って迷った。
  * elsewhere は、解ける人がボードを見たが、書いてあるのは別のボードだった
  */
-export type Overload = 'ignored' | 'confused' | 'elsewhere';
+export type Overload = 'unheard' | 'ignored' | 'confused' | 'elsewhere';
 
 /** 信頼の3段階。画面では表情だけで伝える */
 export type TrustLevel = 'high' | 'mid' | 'low';
@@ -120,13 +121,15 @@ export interface Block {
   noticedAt: Moment | null;
   /** あんどんを鳴らして、解ける人が気づいたか。気づかれたら、同じ詰まりではもう鳴らさない */
   rung: boolean;
+  /** この詰まりで鳴らして、灯りがついたままのあんどんの場所。解けたら消える */
+  lamps: SpotId[];
   /** 本人が気づいたうえで、最後に「順調」とした、またはあんどんを鳴らさなかった */
   unsaid: boolean;
   /** 札が赤くなってから、解ける人がボードの前にいながら見なかった */
   overlooked: boolean;
   /** 気づいている本人が、ボードの前にいながら更新しなかった */
   notUpdated: boolean;
-  /** 解ける人が、知らせを気に留めなかったか、札の食い違いに迷ったか、書いていないボードを見た。最後に起きたもの */
+  /** 解ける人に、あんどんの音が届かなかったか、知らせを気に留めてもらえなかったか、ボードのことで行き違った。最後に起きたもの */
   overload: Overload | null;
 }
 
@@ -148,10 +151,10 @@ export interface Board {
   cards: Record<MemberId, BoardCard | null>;
 }
 
-/** 詰まりを、どこで知ったか。かんばんなら、どのボードを見たかも残す */
+/** 詰まりを、どこで知ったか。かんばんとあんどんなら、どこのものかも残す */
 export type HeardFrom =
-  | { by: 'kanban'; spot: SpotId }
-  | { by: 'standup' | 'evening' | 'andon' | 'chat' };
+  | { by: 'kanban' | 'andon'; spot: SpotId }
+  | { by: 'standup' | 'evening' | 'chat' };
 
 /** ふりかえりで話に出る、気になっていること（SPEC.md 4.6） */
 export type ConcernId =
@@ -201,6 +204,8 @@ export type SimEvent =
   | ({ type: 'card_updated'; member: MemberId; spot: SpotId } & Omit<BoardCard, 'updatedAt'>)
   /** interrupted は、気づいて手を止めた人。もう知っている困りごとでも、手は止まる */
   | { type: 'andon_rung'; blockId: string; owner: MemberId; spot: SpotId; interrupted: MemberId[] }
+  /** 鳴らした人の困りごとが解けて、あんどんの灯りが消えた */
+  | { type: 'andon_off'; blockId: string; owner: MemberId }
   | { type: 'chat_posted'; blockId: string; owner: MemberId; interrupted: MemberId[] }
   /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
@@ -224,7 +229,7 @@ export interface HiddenBlock {
   owner: MemberId;
   needs: MemberId;
   cause: HiddenCause;
-  /** 場が多すぎて伝わらなかったのなら、その中身 */
+  /** 本人が出したのに伝わらなかったのなら、その中身 */
   overload: Overload | null;
   /** 札には「止まり」と書いてあったか。同じ理由でも、答え合わせで出すことばが変わる */
   onBoard: boolean;

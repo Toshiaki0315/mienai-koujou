@@ -13,7 +13,9 @@ type What =
   | { type: 'stopped' }
   | { type: 'noticed' }
   | { type: 'wrote'; spot: SpotId }
-  | { type: 'told'; by: 'standup' | 'evening' | 'andon' | 'chat' }
+  | { type: 'told'; by: 'standup' | 'evening' | 'chat' }
+  /** 鳴らした場所ごとに並べる。聞こえる範囲が違うので */
+  | { type: 'rang'; spot: SpotId }
   /** 会では、別のボードに書いたことだけが伝わった */
   | { type: 'elsewhere' }
   /** 解ける人が知った */
@@ -47,7 +49,7 @@ function stepOf(
     case 'said_at_evening':
       return { type: 'told', by: 'evening' };
     case 'andon_rung':
-      return { type: 'told', by: 'andon' };
+      return { type: 'rang', spot: event.spot };
     case 'chat_posted':
       return { type: 'told', by: 'chat' };
     case 'said_elsewhere':
@@ -66,7 +68,8 @@ function stepOf(
 }
 
 /** 伝えようとした段。同じ場で何度伝えても、はじめの1回だけを並べる */
-const isTelling = ({ type }: What) => type === 'wrote' || type === 'told' || type === 'elsewhere';
+const isTelling = ({ type }: What) =>
+  type === 'wrote' || type === 'told' || type === 'rang' || type === 'elsewhere';
 
 /** 止まってから untilDay の夕方までの経緯 */
 export function traceOf(state: GameState, block: Block, untilDay: number): Step[] {
@@ -107,16 +110,19 @@ export const hasReached = (steps: readonly Step[]) => steps.some((s) => s.type =
 const TOLD = {
   standup: '朝会で、話に出た',
   evening: '夕会で、話に出た',
-  andon: 'あんどんが鳴った',
   chat: 'チャットに書き込まれた',
 } as const;
 
 const HEARD = {
   standup: '朝会で聞いた',
   evening: '夕会で聞いた',
-  andon: 'あんどんで気づいた',
   chat: 'チャットで読んだ',
 } as const;
+
+function heardWords(from: HeardFrom): string {
+  if (from.by === 'kanban') return `${SPOT_NAME[from.spot]}のかんばんで見た`;
+  return from.by === 'andon' ? `${SPOT_NAME[from.spot]}のあんどんで気づいた` : HEARD[from.by];
+}
 
 export function stepText(step: Step, { owner, needs }: Pick<Block, 'owner' | 'needs'>): string {
   switch (step.type) {
@@ -128,12 +134,13 @@ export function stepText(step: Step, { owner, needs }: Pick<Block, 'owner' | 'ne
       return `${SPOT_NAME[step.spot]}のかんばんに書かれた`;
     case 'told':
       return TOLD[step.by];
+    case 'rang':
+      return `${SPOT_NAME[step.spot]}のあんどんが鳴った`;
     case 'elsewhere':
       return '会では、「別のボードに書きました」とだけ伝わった';
     case 'heard': {
       const { from } = step;
-      const how = from.by === 'kanban' ? `${SPOT_NAME[from.spot]}のかんばんで見た` : HEARD[from.by];
-      return `解き方を知る${san(needs)}が、${how}`;
+      return `解き方を知る${san(needs)}が、${heardWords(from)}`;
     }
     case 'went':
       if (step.isApart) return `離れたまま、${step.isAgain ? 'また' : ''}相談が始まった`;

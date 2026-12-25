@@ -3,7 +3,10 @@
 import { describe, expect, test } from 'vitest';
 import { MEMBERS } from '../../src/sim/balance';
 import type { Activity, GameState, HiddenCause } from '../../src/sim/types';
+import { DAY_END } from '../../src/screen/playback';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
+import { lampsAt } from '../../src/screen/script';
+import { writeScript } from '../../src/screen/write-script';
 import { assignIssues } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
 import { CROWDED, playActions, REAL_FACTORIES } from './helpers';
@@ -52,7 +55,7 @@ function scrambleReality(state: GameState): GameState {
     fake.members[m].trust = 1;
     fake.members[m].cardsDone = 0;
   }
-  for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null, noticedAt: null });
+  for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null, noticedAt: null, rung: true, lamps: ['lab'], overload: 'unheard' });
   for (const board of fake.tools.kanban) board.freshness = 0.2;
   if (fake.tools.chat) fake.tools.chat.attention = 0;
   return fake;
@@ -65,6 +68,25 @@ describe('昼の画面に渡すもの', () => {
         expect(publicDay(scrambleReality(state), day)).toEqual(publicDay(state, day));
     for (const state of PLAYED)
       expect(publicMorning(scrambleReality(state))).toEqual(publicMorning(state));
+  });
+
+  test('あんどんの灯りは、鳴らした困りごとが片付くまで、毎日の朝と夕方でつながっている', () => {
+    let overnight = 0;
+    for (const state of PLAYED) {
+      const lamps = state.blocks.flatMap((b) => b.lamps.map((spot) => ({ spot, member: b.owner })));
+      const morning = publicMorning(state).lamps;
+      expect(morning).toHaveLength(lamps.length);
+      expect(morning).toEqual(expect.arrayContaining(lamps));
+      for (const day of DAYS.slice(1)) {
+        const view = publicDay(state, day);
+        const before = publicDay(state, day - 1);
+        const evening = lampsAt(before, writeScript(before), DAY_END);
+        if (view.actions.some((a) => 'tool' in a && a.tool === 'andon')) continue;
+        overnight += evening.length;
+        expect(evening).toEqual(view.lampsAtStart);
+      }
+    }
+    expect(overnight).toBeGreaterThan(20);
   });
 
   test('自力で解けたことは、解けたしるしとして出さない', () => {

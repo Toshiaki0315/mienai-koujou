@@ -25,7 +25,7 @@ export const CHALLENGE: Readonly<Record<ChallengeId, { title: string; story: str
   noisy: {
     title: '知らせが、鳴りすぎている',
     story:
-      '3つの部署に、あんどんがあります。鳴るたびに手が止まり、だんだん誰も顔を上げなくなりました。',
+      '入口、通路、給茶機に、あんどんがあります。どれも工場じゅうに聞こえるので、鳴るたびに手が止まり、だんだん誰も顔を上げなくなりました。',
   },
   quiet: {
     title: '悪い知らせを、言い出しにくい',

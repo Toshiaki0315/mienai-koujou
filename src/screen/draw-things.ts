@@ -2,7 +2,7 @@
 
 import { MEMBERS } from '../sim/balance';
 import type { MemberId, SpotId } from '../sim/types';
-import { box, stroke, type Ctx } from './brush';
+import { box, disc, stroke, type Ctx } from './brush';
 import { COLOR, MEMBER_COLOR } from './colors';
 import type { BoardView, Footprints } from './evening';
 import type { Scene } from './floor';
@@ -66,17 +66,37 @@ export function drawFootprints(ctx: Ctx, footprints: Footprints, size: number): 
       }
 }
 
-export function drawAndon(ctx: Ctx, at: Point, ringing: number | null, shared: boolean): void {
-  const x = at.x + (shared ? 0.62 : 0);
+/** 音の輪が広がる大きさ（マス）。工場じゅうに聞こえるか、そばの人にだけ聞こえるか */
+const RING_SIZE = { loud: 15, near: 2.6 };
+
+/** あんどん。ringing は、鳴り始めてから鳴り終わるまで（0 から 1）。鳴ったあとも、解けるまで灯りがつく */
+export function drawAndon(
+  ctx: Ctx,
+  at: Point,
+  { ringing, isLit, isLoud, hasBoard }: {
+    ringing: number | null;
+    isLit: boolean;
+    isLoud: boolean;
+    hasBoard: boolean;
+  },
+): void {
+  const x = at.x + (hasBoard ? 0.62 : 0);
+  const isOn = isLit || ringing !== null;
+  if (isOn) {
+    ctx.globalAlpha = 0.28;
+    disc(ctx, x, at.y - 0.36, 0.46, COLOR.lamp);
+    ctx.globalAlpha = 1;
+  }
   stroke(ctx, [[x, at.y + 0.4], [x, at.y - 0.2]], COLOR.ink, 0.08);
-  box(ctx, x - 0.16, at.y - 0.55, 0.32, 0.38, ringing === null ? COLOR.lampOff : COLOR.lamp, 0.08);
+  box(ctx, x - 0.16, at.y - 0.55, 0.32, 0.38, isOn ? COLOR.lamp : COLOR.lampOff, 0.08);
   if (ringing === null) return;
   ctx.globalAlpha = 1 - ringing;
   for (const delay of [0, 0.3]) {
     ctx.strokeStyle = COLOR.lamp;
     ctx.lineWidth = 0.09;
     ctx.beginPath();
-    ctx.arc(x, at.y - 0.36, 0.3 + Math.max(0, ringing - delay) * 5, 0, Math.PI * 2);
+    const size = RING_SIZE[isLoud ? 'loud' : 'near'];
+    ctx.arc(x, at.y - 0.36, 0.3 + Math.max(0, ringing - delay) * size, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;

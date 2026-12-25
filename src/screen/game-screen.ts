@@ -29,7 +29,9 @@ import {
 import { advance, DAY_END, FrameClock, type Speed } from './playback';
 import {
   boardsAfter,
+  lampsAfter,
   toolsAfter,
+  type Lamp,
   type PublicDay,
   type PublicMorning,
   type PublicSituation,
@@ -41,6 +43,7 @@ import {
   focusAt,
   helpAround,
   knotsAt,
+  lampsAt,
   poseAt,
   trailsAt,
   type Cue,
@@ -184,7 +187,7 @@ export class GameScreen {
     const { phase } = this;
     if (phase?.name !== 'morning') return;
     const { view, picking, actions } = phase;
-    const tools = actions.reduce(toolsAfter, view.tools);
+    const { tools, lamps } = afterMorning(view, actions);
     const left = view.limit - actions.length;
     const add = (action: MorningAction) => {
       phase.actions = [...actions, action];
@@ -200,6 +203,7 @@ export class GameScreen {
         toolChooser({
           day: view.day,
           tools,
+          lamps,
           chosen: actions,
           picking,
           hasRoom: left > 0,
@@ -399,7 +403,7 @@ export class GameScreen {
       return passed.length ? [`${SPOT_NAME[spot]}は、${counts.join('、')}`] : [];
     });
     this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
-    this.showTools(view.tools);
+    this.showTools(view.tools, lampsAt(view, this.phase.script, DAY_END));
     let guess = NO_GUESS;
     const next = primaryButton(nextLabel, () => onNext(guess));
     const { count, text } = eveningNote(view);
@@ -439,8 +443,9 @@ export class GameScreen {
     this.stage.showAway(view.away);
   }
 
-  private showTools(tools: PublicTools): void {
-    this.tools.replaceChildren(section('置いてある場', toolList(tools)));
+  /** 昼は灯りがついたり消えたりするので、床の絵と記録だけで示す */
+  private showTools(tools: PublicTools, lamps: readonly Lamp[] = []): void {
+    this.tools.replaceChildren(section('置いてある場', toolList(tools, lamps)));
   }
 
   private render(): void {
@@ -453,9 +458,11 @@ export class GameScreen {
     const placed = actions.reduce(boardsAfter, view.boards);
     const boards = withFades(placed, { day: view.day, tick: 0 });
     setText(this.clock, `${weekdayOf(view.day)}曜 朝`);
+    const { tools, lamps } = afterMorning(view, actions);
     this.stage.draw({
-      ...actions.reduce(toolsAfter, view.tools),
+      ...tools,
       ...EMPTY_FLOOR,
+      lamps,
       poses: morningPoses(view),
       boards,
       time: 0,
@@ -474,7 +481,8 @@ export class GameScreen {
       (c) => c.type === 'speech' || c.type === 'post' || c.type === 'retro',
     );
     setText(this.clock, `${weekdayOf(view.day)}曜 ${isEvening ? '夕方' : hourLabel(tick)}`);
-    const floor = { ...view.tools, ...EMPTY_FLOOR, boards, time };
+    const lamps = lampsAt(view, script, time);
+    const floor = { ...view.tools, ...EMPTY_FLOOR, boards, lamps, time };
     if (isEvening) this.stage.draw({ ...floor, footprints: footprintsOf(view) }, speeches);
     else
       this.stage.draw(
@@ -513,6 +521,16 @@ export class GameScreen {
     this.records.append(...items);
     this.records.scrollTop = this.records.scrollHeight;
   }
+}
+
+/** 選んだ操作を、した順に当てはめた、置いてある場と灯り */
+function afterMorning(view: PublicMorning, actions: Morning['actions']) {
+  let { tools, lamps } = view;
+  for (const action of actions) {
+    lamps = lampsAfter(lamps, tools, action);
+    tools = toolsAfter(tools, action);
+  }
+  return { tools, lamps };
 }
 
 /** 朝は自分の席から始まる。前の日から助け合いが続いていれば、相手の席の横。出張中なら、床の外 */

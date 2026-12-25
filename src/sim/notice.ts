@@ -1,49 +1,75 @@
 // 手順3と4。あんどんを鳴らす、チャットに書く（SPEC.md 4.3、4.5）
 
-import { BALANCE, MEMBERS } from './balance';
+import { BALANCE, isHeardByAll, MEMBERS, OWN_SPOT } from './balance';
 import { isAway } from './factory';
 import { chance, helpOf, isAt, learn, noticedBlockOf, speakUp, type Hour } from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
-import type { Block, MemberId } from './types';
-
-type NoticeKind = 'andon' | 'chat';
+import type { Block, GameState, MemberId, SpotId } from './types';
 
 /**
- * あんどんやチャットの知らせに気づく人。知らせの場が1つだけなら、全員が気づく。
+ * 知らせに気づく確率。知らせの場が1つだけなら、届いた人は必ず気づく。
  * 増えるほど慣れてしまい、気に留めない人が出る
  */
-function listenersOf(
-  { state, rng }: Hour,
-  block: Block,
-  kind: NoticeKind,
-  attention: number,
-): MemberId[] {
-  const { andon, chat } = state.tools;
-  const sources = andon.length + (chat ? 1 : 0);
+function noticeChanceOf({ andon, chat }: GameState['tools']): number {
   const { noticeChance } = BALANCE;
-  const probability = attention * noticeChance[Math.min(sources, noticeChance.length) - 1]!;
-  return MEMBERS.filter(
-    (m) =>
-      m !== block.owner &&
-      // あんどんの音は、出張先までは届かない。チャットなら、どこでも読める
-      (kind === 'chat' || !isAway(state, m)) &&
-      (probability >= 1 || chance(rng, probability)),
-  );
+  return noticeChance[Math.min(andon.length + (chat ? 1 : 0), noticeChance.length) - 1]!;
 }
+
+const notices = ({ rng }: Hour, probability: number) => probability >= 1 || chance(rng, probability);
+
+/** member が、この時間に spot のそばにいるか。助け合いの最中に手伝う人は、相手の席にいる */
+function isNear(hour: Hour, member: MemberId, spot: SpotId): boolean {
+  const { state } = hour;
+  if (isAway(state, member)) return false;
+  const help = helpOf(state, member);
+  const visits = help?.helper === member && !isAway(state, help.owner);
+  return visits ? OWN_SPOT[help.owner] === spot : isAt(hour, member, spot);
+}
+
+/** あんどんの音が届くか。出張先までは届かない */
+const canHear = (hour: Hour, member: MemberId, spot: SpotId) =>
+  isHeardByAll(spot) ? !isAway(hour.state, member) : isNear(hour, member, spot);
 
 /** 気づいた人に伝わる。もう知っている困りごとでも、顔を上げるので手が止まる */
 function reach(
   hour: Hour,
   block: Block,
-  kind: NoticeKind,
+  from: { by: 'andon'; spot: SpotId } | { by: 'chat' },
   listeners: readonly MemberId[],
-  interruptHours: number,
 ): void {
-  for (const m of [block.owner, ...listeners]) learn(hour, m, block, { by: kind });
-  block.overload = listeners.includes(block.needs) ? null : 'ignored';
+  for (const m of [block.owner, ...listeners]) learn(hour, m, block, from);
   hour.toldToday.add(block.id);
-  loseTime(hour, kind, interruptHours, listeners);
+  loseTime(hour, from.by, BALANCE[from.by].interruptHours, listeners);
+}
+
+/**
+ * 部署の中や会議室で鳴ったあんどんは、灯りがついているあいだ、そばに来た人も気づく。
+ * 通りがかりに見るだけなので、手は止まらない。
+ * 共用の場所のものは、音がもう全員に届いている。気に留めなかった人は、灯りも気に留めない
+ */
+function seeLamps(hour: Hour): void {
+  const { state } = hour;
+  const probability = noticeChanceOf(state.tools);
+  for (const block of state.blocks)
+    for (const spot of block.lamps.filter((s) => !isHeardByAll(s)))
+      for (const member of MEMBERS) {
+        if (state.members[member].knows.includes(block.id) || !isNear(hour, member, spot)) continue;
+        const noticed = notices(hour, probability);
+        if (noticed) learn(hour, member, block, { by: 'andon', spot });
+        if (member !== block.needs) continue;
+        block.overload = noticed ? null : 'ignored';
+        block.rung ||= noticed;
+      }
+}
+
+/** その詰まりで、いま鳴らせるあんどん。何か所かのそばにいれば、全員に聞こえるほうにする */
+function andonFor(hour: Hour, member: MemberId, block: Block): SpotId | undefined {
+  const spots = hour.state.tools.andon
+    .map(({ spot }) => spot)
+    // 部署の中の灯りがついたままなら、鳴らし直しても、聞こえる人は同じ
+    .filter((s) => isAt(hour, member, s) && (isHeardByAll(s) || !block.lamps.includes(s)));
+  return spots.find(isHeardByAll) ?? spots[0];
 }
 
 /**
@@ -52,13 +78,14 @@ function reach(
  */
 export function ringAndon(hour: Hour): void {
   const { state, rng } = hour;
-  const { andon } = state.tools;
+  if (!state.tools.andon.length) return;
+  seeLamps(hour);
 
   for (const member of MEMBERS) {
     const block = noticedBlockOf(state, member);
     if (!block || block.rung || hour.consideredRinging.has(block.id)) continue;
-    const near = andon.find(({ spot }) => isAt(hour, member, spot));
-    if (helpOf(state, member) || !near) continue;
+    const spot = andonFor(hour, member, block);
+    if (helpOf(state, member) || !spot) continue;
 
     hour.consideredRinging.add(block.id);
     if (!chance(rng, honestyOf(state.members[member].trust) * BALANCE.openness[member])) {
@@ -68,18 +95,18 @@ export function ringAndon(hour: Hour): void {
 
     hour.ringers.push(member);
     speakUp(block);
-    const { interruptHours, annoyedFromNthRing, annoyedTrust } = BALANCE.andon;
-    const interrupted = listenersOf(hour, block, 'andon', 1);
-    hour.events.push({
-      type: 'andon_rung',
-      blockId: block.id,
-      owner: member,
-      spot: near.spot,
-      interrupted,
-    });
-    reach(hour, block, 'andon', interrupted, interruptHours);
+    const probability = noticeChanceOf(state.tools);
+    const interrupted = MEMBERS.filter(
+      (m) => m !== member && canHear(hour, m, spot) && notices(hour, probability),
+    );
+    hour.events.push({ type: 'andon_rung', blockId: block.id, owner: member, spot, interrupted });
+    reach(hour, block, { by: 'andon', spot }, interrupted);
+    if (!block.lamps.includes(spot)) block.lamps.push(spot);
     // 鳴らすのは1件につき1回。解ける人が顔を上げなかったときだけ、次の日にもう一度鳴らせる
-    block.rung = block.overload !== 'ignored';
+    block.rung = interrupted.includes(block.needs);
+    if (block.rung) block.overload = null;
+    else block.overload = canHear(hour, block.needs, spot) ? 'ignored' : 'unheard';
+    const { annoyedFromNthRing, annoyedTrust } = BALANCE.andon;
     if (hour.ringers.length >= annoyedFromNthRing) addTrust(state.members[member], annoyedTrust);
   }
 }
@@ -104,8 +131,11 @@ export function postToChat(hour: Hour): void {
       continue;
     }
     speakUp(block);
-    const interrupted = listenersOf(hour, block, 'chat', chat.attention);
+    // チャットなら、出張先でも読める
+    const probability = chat.attention * noticeChanceOf(state.tools);
+    const interrupted = MEMBERS.filter((m) => m !== member && notices(hour, probability));
     hour.events.push({ type: 'chat_posted', blockId: block.id, owner: member, interrupted });
-    reach(hour, block, 'chat', interrupted, BALANCE.chat.interruptHours);
+    reach(hour, block, { by: 'chat' }, interrupted);
+    block.overload = interrupted.includes(block.needs) ? null : 'ignored';
   }
 }

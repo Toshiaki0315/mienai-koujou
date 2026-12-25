@@ -34,6 +34,13 @@ export const HINTS: Readonly<Record<Situation, { when: string; hints: readonly H
       use('progress', '予定と比べて書くので、すぐに気づけます。人には伝わらないので、ほかの場と組み合わせます'),
     ],
   },
+  unheard: {
+    when: 'あんどんを鳴らしても、ほかの部署まで聞こえていないとき',
+    hints: [
+      use('standup', '全員が一度に聞くので、部署をまたいで伝わります'),
+      { tool: null, title: 'あんどんを、部署の外へ動かす', text: '通り道で鳴らせば、工場のどこにいても聞こえます' },
+    ],
+  },
   ignored: {
     when: '知らせが埋もれているとき',
     hints: [
@@ -92,8 +99,9 @@ export const TOOL_GUIDE: readonly { tool: ToolId; good: string; careful: string 
   },
   {
     tool: 'andon',
-    good: '困ったことを、すぐ全員に知らせたいとき',
-    careful: '鳴るたびに、みんなの手が止まる。増やすと、気に留められなくなる',
+    good: '困ったことを、その場ですぐに知らせたいとき',
+    careful:
+      '部署の中で鳴らしても、ほかの部署までは聞こえない。聞こえた人の手は、鳴るたびに止まる。増やすと、気に留められなくなる',
   },
   {
     tool: 'standup',

@@ -24,7 +24,7 @@ export function hiddenCause(tools: GameState['tools'], block: Block): HiddenCaus
   return 'no_chance';
 }
 
-/** 場が多すぎて伝わらなかったのか。本人が気づいて、何かの場で出したあとにだけ起きる */
+/** 出したのに伝わらなかったのか。本人が気づいて、何かの場で出したあとにだけ起きる */
 export function overloadOf(tools: GameState['tools'], block: Block): Overload | null {
   return hasNoPlace(tools) || !block.noticed ? null : block.overload;
 }

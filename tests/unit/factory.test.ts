@@ -34,7 +34,8 @@ describe('工場の課題', () => {
       const trust = MEMBERS.map((m) => members[m].trust);
       const { quietTrust, unreadFreshness } = BALANCE.challenge;
       expect(boards.length).toBe({ empty: 0, unread: 1, scattered: 3, noisy: 0, quiet: 0 }[factory.challenge]);
-      expect(andons.length).toBe(factory.challenge === 'noisy' ? 3 : 0);
+      // 鳴りすぎている工場では、どれも工場じゅうに聞こえる
+      expect(andons).toEqual(factory.challenge === 'noisy' ? SHARED_SPOTS : []);
       expect(tools.standup).toBe(factory.challenge === 'quiet');
       expect(new Set(trust)).toEqual(new Set([factory.challenge === 'quiet' ? quietTrust : 55]));
       if (factory.challenge === 'scattered') expect(new Set(boards)).toEqual(new Set(SHARED_SPOTS));

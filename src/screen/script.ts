@@ -7,7 +7,9 @@ import { clamp01, easeInOut } from './math';
 import {
   boardsWith,
   isInPair,
+  lampsWith,
   type HelpPair,
+  type Lamp,
   type PlacedBoard,
   type PublicCard,
   type PublicDay,
@@ -54,6 +56,13 @@ export interface CardChange {
   card: PublicCard;
 }
 
+/** あんどんの灯りがつくか、消えた。spot が null なら、その人が鳴らした灯りがすべて消える */
+export interface LampChange {
+  at: number;
+  member: MemberId;
+  spot: SpotId | null;
+}
+
 export interface RecordLine {
   at: number;
   /** null は朝の操作 */
@@ -69,6 +78,7 @@ export interface DayScript {
   start: Record<MemberId, Point>;
   cues: Cue[];
   cardChanges: CardChange[];
+  lampChanges: LampChange[];
   records: RecordLine[];
   /** 助けに行くところと、ふりかえり。ここだけゆっくり再生する。重なりはなく、早い順 */
   slow: SlowSpan[];
@@ -159,6 +169,10 @@ export function boardsAt(
     .filter((change) => change.at <= time)
     .reduce(boardsWith, view.boardsAtStart);
 }
+
+/** その時刻に、灯りがついているあんどん */
+export const lampsAt = (view: PublicDay, script: DayScript, time: number): readonly Lamp[] =>
+  script.lampChanges.filter((change) => change.at <= time).reduce(lampsWith, view.lampsAtStart);
 
 /** 目を向けてほしい人と、その強さ（0 から 1）。何組かが同時に動くこともある。なければ null */
 export interface Focus {

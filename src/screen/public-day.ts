@@ -36,6 +36,12 @@ export interface PlacedBoard {
   cards: PublicBoard;
 }
 
+/** 鳴ったまま、まだ灯りがついているあんどん。member は鳴らした人 */
+export interface Lamp {
+  spot: SpotId;
+  member: MemberId;
+}
+
 /** 全員で集まって、1人ずつ話す場 */
 export type MeetingId = 'standup' | 'evening';
 
@@ -56,6 +62,8 @@ export type PublicEvent =
       card: PublicCard;
     }
   | { type: 'rang'; member: MemberId; spot: SpotId; issue: Issue }
+  /** 鳴らした人の困りごとが片付いて、灯りが消えた。札の書き直しと同じく、どう解けたかは示さない */
+  | { type: 'lamp_off'; member: MemberId }
   | { type: 'posted'; member: MemberId; issue: Issue }
   /** about さんの札がボードごとに違うのを見て、首をかしげた */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
@@ -129,6 +137,8 @@ export interface PublicMorning extends PublicSituation {
   limit: number;
   tools: PublicTools;
   boards: readonly PlacedBoard[];
+  /** 前の日から、灯りがついたままのあんどん */
+  lamps: readonly Lamp[];
   /** 前の日から続いている助け合い */
   helps: readonly HelpPair[];
   /**
@@ -151,6 +161,8 @@ export interface PublicDay extends PublicSituation {
   tools: PublicTools;
   /** 朝の操作のあとのボード。置いた順 */
   boardsAtStart: readonly PlacedBoard[];
+  /** 前の日から、灯りがついたままのあんどん */
+  lampsAtStart: readonly Lamp[];
   /** 前の日から続いている助け合い */
   helpsAtStart: readonly HelpPair[];
   hours: PublicHour[];
@@ -220,6 +232,27 @@ export function boardsAfter(
   }
 }
 
+/** 朝の操作のあとも、ついている灯り。あんどんを動かすか外すと消える */
+export function lampsAfter(
+  lamps: readonly Lamp[],
+  { andon }: PublicTools,
+  action: MorningAction,
+): readonly Lamp[] {
+  if ((action.type !== 'move' && action.type !== 'remove') || action.tool !== 'andon') return lamps;
+  const gone = andon[whichOne(andon, action.from)];
+  return lamps.filter((l) => l.spot !== gone);
+}
+
+/** member が spot で鳴らして、灯りがついたあと。spot が null なら、その人の灯りが消えたあと */
+export function lampsWith(
+  lamps: readonly Lamp[],
+  { member, spot }: { member: MemberId; spot: SpotId | null },
+): readonly Lamp[] {
+  if (!spot) return lamps.filter((l) => l.member !== member);
+  const isLit = lamps.some((l) => l.member === member && l.spot === spot);
+  return isLit ? lamps : [...lamps, { spot, member }];
+}
+
 /** 札を1枚書き換えたあとのボード */
 export const boardsWith = (
   boards: readonly PlacedBoard[],
@@ -275,6 +308,8 @@ function publicEvents(
       result.push({ type: 'wrote', during, member: e.member, spot: e.spot, card: publicCard(e) });
     } else if (e.type === 'andon_rung') {
       result.push({ type: 'rang', member: e.owner, spot: e.spot, issue: issues.get(e.blockId)! });
+    } else if (e.type === 'andon_off') {
+      result.push({ type: 'lamp_off', member: e.owner });
     } else if (e.type === 'chat_posted') {
       result.push({ type: 'posted', member: e.owner, issue: issues.get(e.blockId)! });
     } else if (e.type === 'puzzled') {
@@ -325,6 +360,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
   const { kanban, andon, standup } = factory;
   let tools: PublicTools = { ...NO_TOOLS, kanban, andon, standup };
   let boards: readonly PlacedBoard[] = kanban.map((spot) => ({ spot, cards: emptyBoard() }));
+  let lamps: readonly Lamp[] = [];
   let helps: readonly HelpPair[] = [];
   let lastRetro: HeldRetro | null = null;
   const solvedBefore: SolvedDay[] = [];
@@ -350,7 +386,10 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
     );
 
   for (const log of history) {
-    tools = log.actions.reduce(toolsAfter, tools);
+    for (const action of log.actions) {
+      lamps = lampsAfter(lamps, tools, action);
+      tools = toolsAfter(tools, action);
+    }
     boards = log.actions.reduce(boardsAfter, boards);
     const hours = hoursOf(log);
     const operated = log.actions.length > 0 || log.check !== null;
@@ -364,6 +403,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
       operated,
       tools,
       boardsAtStart: boards,
+      lampsAtStart: lamps,
       helpsAtStart: helps,
       hours,
       solvedBefore: [...solvedBefore],
@@ -372,6 +412,8 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
     solvedBefore.push({ pairs: solvedIn(hours), operated });
     for (const e of hours.flatMap((h) => h.events)) {
       if (e.type === 'wrote') boards = boardsWith(boards, e);
+      if (e.type === 'rang') lamps = lampsWith(lamps, e);
+      if (e.type === 'lamp_off') lamps = lampsWith(lamps, { member: e.member, spot: null });
       if (e.type === 'went_to_help') helps = [...helps, { helper: e.helper, owner: e.owner }];
       if (e.type === 'solved_together') helps = helps.filter((h) => !isSamePair(h, e));
     }
@@ -383,7 +425,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
   const day = history.length + 1;
   const moods = moodsUntil(history, Math.max(1, day - 1));
   const situation = situationOn(factory, day);
-  return { ...situation, day, limit: morningLimit, tools, boards, helps, moods, lastRetro };
+  return { ...situation, day, limit: morningLimit, tools, boards, lamps, helps, moods, lastRetro };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

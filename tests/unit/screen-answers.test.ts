@@ -224,8 +224,10 @@ describe('困りごとの経緯', () => {
       if (heard) expect(t.steps.indexOf(noticed!)).toBeLessThan(t.steps.indexOf(heard));
       if (t.end === 'help') expect(went).toBeDefined();
       // 同じ場で伝えたことは1回だけ。解ける人が知ったあとの分は並べない
-      const told = t.steps.filter((s) => ['wrote', 'told', 'elsewhere'].includes(s.type));
-      const ways = told.map((s) => (s.type === 'wrote' ? s.spot : s.type === 'told' ? s.by : s.type));
+      const told = t.steps.filter((s) => ['wrote', 'told', 'rang', 'elsewhere'].includes(s.type));
+      const ways = told.map((s) =>
+        s.type === 'told' ? s.by : s.type === 'wrote' || s.type === 'rang' ? `${s.type}-${s.spot}` : s.type,
+      );
       expect(new Set(ways).size).toBe(ways.length);
       if (heard) for (const s of told) expect(t.steps.indexOf(s)).toBeLessThan(t.steps.indexOf(heard));
       expect(t.steps.filter((s) => s.type === 'heard').length).toBeLessThanOrEqual(1);
@@ -256,7 +258,7 @@ describe('困りごとの経緯', () => {
       }
     expect([...said].sort()).toEqual(
       [
-        'andon', 'chat', 'cut_off', 'elsewhere', 'evening', 'heard', 'noticed',
+        'chat', 'cut_off', 'elsewhere', 'evening', 'heard', 'noticed', 'rang',
         'solved', 'standup', 'stopped', 'went', 'wrote',
       ].sort(),
     );
