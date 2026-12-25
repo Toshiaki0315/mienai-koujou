@@ -6,7 +6,7 @@ import { setWho } from './colors';
 import { button, el } from './dom';
 import type { BoardView } from './evening';
 import { isSamePick, picksFor, VERB_LABEL, type Pick } from './morning';
-import type { PublicCard, PublicTools } from './public-day';
+import type { HeardVoice, PublicCard, PublicTools } from './public-day';
 import type { RecordLine } from './script';
 import {
   HABIT_VERB,
@@ -16,6 +16,9 @@ import {
   san,
   SPOT_NAME,
   TOOL_NAME,
+  voiceWords,
+  weekdayOf,
+  weekOf,
 } from './words';
 
 /**
@@ -61,8 +64,8 @@ const TOOLS: readonly { id: ToolId; note: string; how: string; cost: string }[] 
   },
   {
     id: 'retro',
-    note: '次の朝から、1つ多く変えられる',
-    how: '今日の17時台に、会議室で進め方を話し合います',
+    note: '課題と導入したいツールを聞ける',
+    how: '今日の17時台に、会議室で進め方を話し合い、1人の話を聞きます。聞けるのは、その人から見えていることです',
     cost: '全員の手が、1時間止まります',
   },
 ];
@@ -98,6 +101,22 @@ export function toolList(tools: PublicTools): HTMLElement {
   const list = el('ul', 'places');
   list.append(...(placed.length ? placed : ['まだ何も置いていません']).map((t) => el('li', '', t)));
   return list;
+}
+
+/** ふりかえりで聞いた話。夕方と、次からの朝に出しておく。today は、見ている日 */
+export function voiceNote({ day, voice }: HeardVoice, today: number): HTMLElement {
+  const { issue, wish } = voiceWords(voice);
+  const lastWeek = weekOf(day) < weekOf(today) ? '先週の' : '';
+  const when = day === today ? '今日' : `${lastWeek}${weekdayOf(day)}曜`;
+  const root = el('section', 'voice-note');
+  setWho(root, voice.member);
+  const list = el('dl');
+  const row = (label: string, text: string) =>
+    list.append(el('dt', '', label), el('dd', '', text));
+  row('課題', issue);
+  if (wish) row(wish.label, wish.text);
+  root.append(el('h2', '', `${when}のふりかえりで、${san(voice.member)}に聞いたこと`), list);
+  return root;
 }
 
 export interface Chooser {

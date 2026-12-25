@@ -8,6 +8,7 @@ import type { Rng } from './rng';
 import type {
   Block,
   Board,
+  DayLog,
   GameState,
   HeardFrom,
   MemberId,
@@ -19,6 +20,9 @@ import type {
 /** 1日を進めるあいだだけ使うもの。Hour と中身を共有するので、項目を代入し直さない */
 export interface Today extends Ledger {
   readonly rng: Rng;
+  /** 昨日までの記録と、今日ここまでの記録。ふりかえりで、本人が思い出すために使う */
+  readonly history: readonly DayLog[];
+  readonly ticks: TickLog[];
   /** 今日、気づいている詰まりを出さずに「順調」とした人。今日はもう「止まり」と書かない */
   readonly keptQuiet: Set<MemberId>;
   /** 今日、あんどんを鳴らすか迷い終えた詰まり */

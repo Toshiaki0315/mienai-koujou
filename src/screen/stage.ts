@@ -1,22 +1,33 @@
 // 工場の床と、その上に重ねる HTML（場所の名前、吹き出し、人と場所を選ぶボタン）
 
 import { forEachMember, MEMBERS } from '../sim/balance';
-import type { DeptId, MemberId, SpotId } from '../sim/types';
+import type { DeptId, MemberId, SpotId, Voice } from '../sim/types';
 import { WIDE, type Camera } from './camera';
 import { setWho } from './colors';
 import { button, el } from './dom';
 import { Floor, type Scene } from './floor';
-import { COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
+import { CHAIRS, COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
-import { DEPT_NAME, ELSEWHERE, MEMBER_NAME, san, SPOT_NAME, TOOL_NAME } from './words';
+import {
+  DEPT_NAME,
+  ELSEWHERE,
+  MEMBER_NAME,
+  san,
+  SPOT_NAME,
+  TOOL_NAME,
+  voiceWords,
+} from './words';
 
 /** 吹き出し。issue が null なら「順調です」か「別のボードに書きました」。post は、声ではなくチャットへの書き込み */
-export interface Speech {
+interface Trouble {
   type: 'speech' | 'post';
   member: MemberId;
   issue: Issue | null;
   elsewhere?: boolean;
 }
+
+/** voice は、ふりかえりで話していること */
+export type Speech = Trouble | { type: 'voice'; member: MemberId; voice: Voice };
 
 /** 吹き出しを出す相手の位置。上に入らなければ、下に出す */
 interface Anchor {
@@ -138,22 +149,28 @@ export class Stage {
   }
 
   private showSpeeches(speeches: readonly Speech[], pointOf: (member: MemberId) => Point): void {
-    const key = speeches.map((s) => `${s.type}-${s.member}-${s.issue?.text}-${s.elsewhere}`).join();
+    const voices = speeches.filter((s) => s.type === 'voice');
+    const reports = speeches.filter((s) => s.type !== 'voice');
+    const key = [
+      ...reports.map((s) => `${s.type}-${s.member}-${s.issue?.text}-${s.elsewhere}`),
+      ...voices.map((s) => `${s.type}-${s.member}-${s.voice.concern}`),
+    ].join();
     // 「順調です」は、1つの吹き出しにまとめる。6人ぶん並べると、困りごとが埋もれてしまう
     const together = [
-      { words: ELSEWHERE, said: speeches.filter((s) => s.elsewhere) },
-      { words: '順調です', said: speeches.filter((s) => !s.issue && !s.elsewhere) },
+      { words: ELSEWHERE, said: reports.filter((s) => s.elsewhere) },
+      { words: '順調です', said: reports.filter((s) => !s.issue && !s.elsewhere) },
     ].filter(({ said }) => said.length);
-    const troubled = speeches.filter((s) => s.issue);
+    const troubled = reports.filter((s) => s.issue);
     // 会の吹き出しは、集まっている人たちの上か下に出す。話している人の顔を隠さない
-    const ys = speeches.map((s) => pointOf(s.member).y);
+    // ふりかえりは1人だけが話すので、机を囲む全員をよける
+    const ys = voices.length ? CHAIRS.map((c) => c.y) : speeches.map((s) => pointOf(s.member).y);
     const anchorOf = ({ type, member }: Speech): Anchor => {
       const { x, y } = pointOf(member);
       return type === 'post'
         ? { x, top: y, bottom: y }
         : { x, top: Math.min(...ys), bottom: Math.max(...ys) };
     };
-    const anchors = troubled.map(anchorOf);
+    const anchors = [...voices, ...troubled].map(anchorOf);
     for (const { said } of together) {
       const xs = said.map((s) => pointOf(s.member).x);
       anchors.push({ ...anchorOf(said[0]!), x: xs.reduce((a, b) => a + b) / xs.length });
@@ -165,6 +182,7 @@ export class Stage {
     }
     this.shownSpeeches = key;
     this.bubbles.replaceChildren(
+      ...voices.map(voiceBubble),
       ...troubled.map(({ type, member, issue }) => {
         const bubble = el('p', type === 'post' ? 'bubble post' : 'bubble');
         bubble.append(name(member), issue!.text);
@@ -207,6 +225,16 @@ export class Stage {
       placed.push(new DOMRect(left, top, w, h));
     });
   }
+}
+
+/** ふりかえりの話。課題の下に、導入したいツールを添える */
+function voiceBubble({ member, voice }: { member: MemberId; voice: Voice }): HTMLElement {
+  const { issue, wish } = voiceWords(voice);
+  const bubble = el('p', 'bubble voice');
+  bubble.append(name(member), issue);
+  if (wish) bubble.append(el('small', '', `${wish.label}：${wish.text}`));
+  setWho(bubble, member);
+  return bubble;
 }
 
 function name(member: MemberId): HTMLElement {

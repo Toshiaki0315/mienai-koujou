@@ -2,6 +2,7 @@
 
 import { BALANCE, DEPT, isSpotTool } from '../sim/balance';
 import type {
+  ConcernId,
   DeptId,
   HabitTool,
   MemberId,
@@ -10,6 +11,7 @@ import type {
   MorningAction,
   SpotId,
   ToolId,
+  Voice,
 } from '../sim/types';
 
 export const MEMBER_NAME: Readonly<Record<MemberId, string>> = {
@@ -110,6 +112,42 @@ export const actionLabel = (action: MorningAction): string | null =>
 /** 始める前に、選んだ操作を確かめることば。何もしなければ null */
 export const actionPlan = (action: MorningAction): string | null =>
   actionWords(action)?.will ?? null;
+
+/** ふりかえりで話す課題。about は、話に出てくる人 */
+const CONCERN_WORDS: Readonly<Record<ConcernId, (about: string) => string>> = {
+  apart: (about) => `${about}が出張中で、話の続きができずにいます`,
+  boards_differ: () => 'ボードごとに書いてあることが違って、迷いました',
+  noisy: () => '知らせのたびに手が止まって、なかなか作業に戻れません',
+  board_unseen: () => 'かんばんの前を通らないので、書いてあることに気づけません',
+  no_place: () => '困ったときに、それを出す場がありませんでした',
+  silent: () => '困っていても、なかなか言い出せませんでした',
+  unnoticed: () => '作業が止まっていることに、自分でもしばらく気づきませんでした',
+  long_wait: () => '困ってから助けてもらえるまでが、長く感じます',
+  late_news: (about) => `${about}が前から困っていたと、助けに行って初めて知りました`,
+  busy: () => '同じことをいくつもの場に出していて、手間がかかります',
+  board_stale: () => '札が何日も前のままで、今のようすがわかりません',
+  many_boards: () => 'ボードが何枚もあって、どこに書けばよいか迷います',
+  out_of_sight: () => 'ほかの人が今どうしているか、席からはわかりません',
+};
+
+/** 今ある場を、どう変えたいか */
+const CHANGE_WORDS = {
+  move: { kanban: 'もっと通りかかる場所へ' },
+  reduce: { kanban: '1枚にまとめる', andon: '数を減らす', chat: 'やめてみる' },
+} as const;
+
+/** ふりかえりで聞いた話。wish は、入れたい場か、変えたい場。気になることがなければ null */
+export function voiceWords({ concern, about, wish }: Voice): {
+  issue: string;
+  wish: { label: string; text: string } | null;
+} {
+  if (!concern || !wish) return { issue: '今は、とくに気になることはありません', wish: null };
+  const issue = CONCERN_WORDS[concern](about ? san(about) : '');
+  const name = TOOL_NAME[wish.tool];
+  if (wish.how === 'start') return { issue, wish: { label: '導入したいツール', text: name } };
+  const change = (CHANGE_WORDS[wish.how] as Partial<Record<ToolId, string>>)[wish.tool];
+  return { issue, wish: { label: '見直したいツール', text: `${name}（${change}）` } };
+}
 
 /** 詰まりの内容と、聞きたい相手 */
 export interface Issue {

@@ -117,8 +117,9 @@ export const TOOL_GUIDE: readonly { tool: ToolId; good: string; careful: string 
   },
   {
     tool: 'retro',
-    good: '次の朝から、一度にいくつかの場を変えたいとき',
-    careful: '全員の手が1時間止まる。1つひとつの困りごとは話に出ない',
+    good: '次に何を変えるか、迷っているとき',
+    careful:
+      '全員の手が1時間止まり、その朝はほかの場を変えられない。聞けるのは1人から見えたことで、ほかの人には別の課題があるかもしれない',
   },
 ];
 

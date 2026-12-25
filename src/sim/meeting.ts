@@ -15,19 +15,14 @@ import {
   type Hour,
 } from './hour';
 import { loseTime } from './overhead';
-import { addTrust, honestyOf } from './trust';
-import type { Block, GameState, MemberId, SpotId } from './types';
+import { addTrust, honestyAt } from './trust';
+import type { Block } from './types';
+import { hearVoice } from './voice';
 
 /** 集まった全員が、その場で知る */
 function everyoneLearns(hour: Hour, block: Block, by: 'standup' | 'evening'): void {
   for (const m of presentMembers(hour.state)) learn(hour, m, block, { by });
   hour.toldToday.add(block.id);
-}
-
-/** 会で、詰まりを隠さず出す確率。会議室ならまわりを気にせず話せるので、言い出せないことが減る */
-function honestyAt(spot: SpotId, state: GameState, member: MemberId): number {
-  const honesty = honestyOf(state.members[member].trust);
-  return spot === 'meeting' ? 1 - (1 - honesty) * BALANCE.meetingRoom.quietRate : honesty;
 }
 
 /** 手順1。朝会と夕会。1枚目のボードの前で開く。ボードがなければ会議室 */
@@ -54,7 +49,7 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
       !hour.keptQuiet.has(member) &&
       chance(
         rng,
-        honestyAt(spot, state, member) * (board ? 1 : BALANCE.openness[member]) * ease,
+        honestyAt(spot, state.members[member].trust) * (board ? 1 : BALANCE.openness[member]) * ease,
       );
     if (block && (isOnBoard(state.tools, block) || willTell())) {
       issues++;
@@ -77,13 +72,12 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   loseTime(hour, 'gather', gatherHours, fromAfar);
 }
 
-/** 手順1。ふりかえり。進め方を話し合う場なので、個々の詰まりは話に出ない */
+/** 手順1。ふりかえり。進め方を話し合う場なので、困りごとの中身は話に出ず、知ったことにもならない */
 export function holdRetro(hour: Hour): void {
   const { state } = hour;
-  const { hours, trust, moreActions } = BALANCE.retro;
+  const { hours, trust } = BALANCE.retro;
   const present = presentMembers(state);
+  hour.events.push({ type: 'retro_held', voice: hearVoice(hour, present) });
   loseTime(hour, 'retro', hours, present);
   for (const m of present) addTrust(state.members[m], trust);
-  state.morningLimit += moreActions;
-  hour.events.push({ type: 'retro_held' });
 }

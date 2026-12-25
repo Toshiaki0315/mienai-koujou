@@ -46,7 +46,7 @@ import {
   type DayScript,
   type Pose,
 } from './script';
-import { boardSections, recordItem, section, toolChooser, toolList } from './side';
+import { boardSections, recordItem, section, toolChooser, toolList, voiceNote } from './side';
 import { playNoticeSound, playSolvedSound } from './sound';
 import { Stage } from './stage';
 import { writeScript } from './write-script';
@@ -181,6 +181,7 @@ export class GameScreen {
     };
 
     this.tools.replaceChildren(
+      ...(view.heard ? [voiceNote(view.heard, view.day)] : []),
       section(
         left ? `今朝の場（あと${left}つ変えられます）` : '今朝の場（変えられるのは、ここまでです）',
         toolChooser({
@@ -378,6 +379,7 @@ export class GameScreen {
     const { count, text } = eveningNote(view);
     const note = el('p', 'evening-note');
     note.append(el('b', '', `今日の助け合い　${count}件`), text);
+    const voice = view.hours.find((h) => h.voice)?.voice;
     const isFriday = isGuessDay(view.day);
     const panel = guessPanel((chosen) => (guess = chosen));
     this.controls.replaceChildren(
@@ -385,6 +387,7 @@ export class GameScreen {
       next,
       note,
       el('p', 'hint', '足あと1つが、その場所の前を1回通ったしるしです'),
+      ...(voice ? [voiceNote({ day: view.day, voice }, view.day)] : []),
       ...(isFriday ? [moodCalendar(view.moods, view.day)] : []),
     );
     this.render();
@@ -441,7 +444,9 @@ export class GameScreen {
     const tick = isEvening ? DAY_END : Math.floor(Math.min(time, LAST_MOMENT));
     const boards = withFades(boardsAt(view, script, time), { day: view.day, tick });
     const cues = cuesAt(script, time);
-    const speeches = cues.filter((c) => c.type === 'speech' || c.type === 'post');
+    const speeches = cues.filter(
+      (c) => c.type === 'speech' || c.type === 'post' || c.type === 'voice',
+    );
     setText(this.clock, `${weekdayOf(view.day)}曜 ${isEvening ? '夕方' : hourLabel(tick)}`);
     const floor = { ...view.tools, ...EMPTY_FLOOR, boards, time };
     if (isEvening) this.stage.draw({ ...floor, footprints: footprintsOf(view) }, speeches);

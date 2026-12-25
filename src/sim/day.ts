@@ -100,6 +100,8 @@ export function playDay(
   const today: Today = {
     state,
     rng: createRng(before.rng),
+    history: before.history,
+    ticks: [],
     overhead: noOverhead(),
     keptQuiet: new Set(),
     consideredRinging: new Set(),
@@ -115,7 +117,8 @@ export function playDay(
   startIncident(state);
   applyActions(today, actions);
 
-  const ticks = Array.from({ length: BALANCE.ticksPerDay }, (_, tick) => {
+  const { ticks } = today;
+  for (let tick = 0; tick < BALANCE.ticksPerDay; tick++) {
     const hour: Hour = {
       ...today,
       now: { day, tick },
@@ -133,8 +136,8 @@ export function playDay(
     const log = record(hour);
     countTroubledHour(hour);
     spendHour(hour);
-    return { ...log, workLeft: workLeft(state) };
-  });
+    ticks.push({ ...log, workLeft: workLeft(state) });
+  }
   closeDay(today);
   state.tools.retro = false;
   const moods = postMoods(

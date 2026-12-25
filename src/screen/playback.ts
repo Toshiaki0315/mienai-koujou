@@ -27,6 +27,8 @@ export const DAY_END = BALANCE.ticksPerDay;
 const SECONDS_PER_HOUR = 3;
 /** 助けに行くところは、再生の速さによらずこの秒数で見せる */
 export const HELP_SECONDS = 1.5;
+/** ふりかえりの話を読める長さ */
+export const VOICE_SECONDS = 4;
 
 export type Speed = 1 | 2;
 
@@ -44,7 +46,7 @@ export function advance(
     const inside = slow.find((s) => s.from <= now && now < s.to);
     const next = inside?.to ?? Math.min(end, ...slow.map((s) => s.from).filter((f) => f > now));
     const hoursPerSecond = inside
-      ? (inside.to - inside.from) / HELP_SECONDS
+      ? (inside.to - inside.from) / inside.seconds
       : speed / SECONDS_PER_HOUR;
     const needed = (next - now) / hoursPerSecond;
     if (needed > left) return now + left * hoursPerSecond;

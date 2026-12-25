@@ -16,6 +16,7 @@ import type {
   MorningAction,
   SimEvent,
   SpotId,
+  Voice,
 } from '../sim/types';
 import { assignIssues, weekOf, type Issue } from './words';
 
@@ -67,8 +68,8 @@ export interface PublicHour {
   people: Record<MemberId, { passed: SpotId[]; stoodUp: boolean }>;
   /** この時間に開く会。なければ null */
   meeting: MeetingId | null;
-  /** この時間に、会議室でふりかえりを開くか */
-  retro: boolean;
+  /** この時間に開いたふりかえりで、1人が話したこと。開かなければ null */
+  voice: Voice | null;
   events: PublicEvent[];
 }
 
@@ -105,6 +106,12 @@ export interface PublicMoods {
   days: readonly { day: number; faces: Readonly<Record<MemberId, Mood | null>> }[];
 }
 
+/** ふりかえりで聞いた話と、聞いた日 */
+export interface HeardVoice {
+  day: number;
+  voice: Voice;
+}
+
 const NO_TOOLS: PublicTools = {
   kanban: [],
   andon: [],
@@ -129,6 +136,8 @@ export interface PublicMorning extends PublicSituation {
    * 実態と違っていても、そのことは示さない
    */
   moods: PublicMoods;
+  /** いちばん新しいふりかえりで聞いた話。まだ開いていなければ null */
+  heard: HeardVoice | null;
 }
 
 export interface PublicDay extends PublicSituation {
@@ -225,6 +234,9 @@ export const boardsAtEvening = ({ boardsAtStart, hours }: PublicDay): readonly P
     .filter((e) => e.type === 'wrote')
     .reduce(boardsWith, boardsAtStart);
 
+const voiceIn = (events: readonly SimEvent[]): Voice | null =>
+  events.find((e) => e.type === 'retro_held')?.voice ?? null;
+
 /** その時間に開く会 */
 function meetingAt(tools: PublicTools, tick: number): MeetingId | null {
   if (tools.standup && tick === 0) return 'standup';
@@ -314,6 +326,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
   let tools: PublicTools = { ...NO_TOOLS, kanban, andon, standup };
   let boards: readonly PlacedBoard[] = kanban.map((spot) => ({ spot, cards: emptyBoard() }));
   let helps: readonly HelpPair[] = [];
+  let heard: HeardVoice | null = null;
   const solvedBefore: SolvedDay[] = [];
 
   const hoursOf = (log: DayLog) =>
@@ -324,7 +337,7 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
           stoodUp: members[m].stoodUp,
         })),
         meeting: meetingAt(tools, tick),
-        retro: tools.retro && tick === BALANCE.retro.tick,
+        voice: voiceIn(events),
         events: publicEvents(
           events,
           { day: log.day, tick },
@@ -362,13 +375,15 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
       if (e.type === 'went_to_help') helps = [...helps, { helper: e.helper, owner: e.owner }];
       if (e.type === 'solved_together') helps = helps.filter((h) => !isSamePair(h, e));
     }
+    const voice = hours.find((h) => h.voice)?.voice;
+    if (voice) heard = { day: log.day, voice };
     // ふりかえりは、開いた日だけ
     tools = { ...tools, retro: false };
   }
   const day = history.length + 1;
   const moods = moodsUntil(history, Math.max(1, day - 1));
   const situation = situationOn(factory, day);
-  return { ...situation, day, limit: morningLimit, tools, boards, helps, moods };
+  return { ...situation, day, limit: morningLimit, tools, boards, helps, moods, heard };
 }
 
 /** day 日目を、昼と夕方の画面に見せてよい形にする */

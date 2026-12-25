@@ -77,7 +77,8 @@ describe('昼の画面に渡すもの', () => {
     });
     // Mood は、本人が貼った顔。実態ではないので、朝の画面に出してよい
     // ChallengeId は、遊ぶ前に知らせる課題の名前。2週目の出来事（Incident）は、起きるまで見せないので入れない
-    const harmless = ['ChallengeId', 'DeptId', 'HabitTool', 'MemberId', 'Moment', 'Mood', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId'];
+    // Voice と ConcernId は、ふりかえりで本人が話したこと
+    const harmless = ['ChallengeId', 'ConcernId', 'DeptId', 'HabitTool', 'MemberId', 'Moment', 'Mood', 'MorningAction', 'SpotId', 'SpotTool', 'ToolId', 'Voice'];
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない

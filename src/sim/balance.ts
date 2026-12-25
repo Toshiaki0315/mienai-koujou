@@ -44,7 +44,7 @@ export const BALANCE = {
   daysPerWeek: 5,
   ticksPerDay: 8,
 
-  /** 1日の朝にできる操作の数。ふりかえりを開くたびに増える */
+  /** 1日の朝にできる操作の数 */
   morningLimit: 1,
 
   // 仕事の量
@@ -108,8 +108,27 @@ export const BALANCE = {
   andon: { interruptHours: 0.25, annoyedFromNthRing: 2, annoyedTrust: -4 },
   /** 夕会を開く時間（16時台）。長さの決まり方は朝会と同じ。一日の終わりは、少し言い出しにくい */
   evening: { tick: 6, tellChance: 0.8 },
-  /** ふりかえり。17時台に会議室で開く */
-  retro: { tick: 7, hours: 1, trust: 5, moreActions: 1 },
+  /** ふりかえり。17時台に会議室で開き、1人の話を聞く */
+  retro: {
+    tick: 7,
+    hours: 1,
+    trust: 5,
+    /** 今日を入れて何日前までのことを話すか */
+    lookBackDays: 3,
+    /** 口に出しやすさがこれ以上の人は、書く場より話す場を先に思いつく */
+    talkative: 0.7,
+    /** 助けが来るまでが長い、知るのが遅いと感じる時間 */
+    lateHours: 4,
+    /** 自分で気づくのが遅れたと感じる時間 */
+    unnoticedHours: 3,
+    /** 手が止まると感じる、知らせの回数 */
+    noisyTimes: 2,
+    /** かんばんの前を通らないと言えるだけの、歩いた回数 */
+    walksToTell: 3,
+    /** 札が古いと感じる日数と、その枚数 */
+    staleDays: 2,
+    staleCards: 2,
+  },
   chat: {
     /** 書き込みに気づく確率。毎日下がっていく */
     attentionStart: 0.9,

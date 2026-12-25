@@ -151,6 +151,37 @@ export type HeardFrom =
   | { by: 'kanban'; spot: SpotId }
   | { by: 'standup' | 'evening' | 'andon' | 'chat' };
 
+/** ふりかえりで話に出る、気になっていること（SPEC.md 4.6） */
+export type ConcernId =
+  | 'apart' // 相手が出張していて、相談できない
+  | 'boards_differ' // ボードごとに違うことが書いてあって、迷った
+  | 'noisy' // 知らせに何度も手を止められた
+  | 'board_unseen' // かんばんの前を通らない
+  | 'no_place' // 困ったのに、出す場がなかった
+  | 'silent' // 困っているのに、言い出せなかった
+  | 'unnoticed' // 止まっていることに、自分でも気づくのが遅れた
+  | 'long_wait' // 困ってから、助けが来るまで長かった
+  | 'late_news' // 助けに行って、相手が前から困っていたと知った
+  | 'busy' // 同じことを、いくつもの場に出している
+  | 'board_stale' // 見た札が、古いままだった
+  | 'many_boards' // ボードが何枚もあって、どこに書けばよいか迷う
+  | 'out_of_sight'; // ほかの人のことが、席からはわからない
+
+/** 入れたい場。move は今あるかんばんを動かす、reduce は数を減らす */
+export interface Wish {
+  tool: SpotTool | HabitTool;
+  how: 'start' | 'move' | 'reduce';
+}
+
+/** ふりかえりで、1人が話したこと。気になることがなければ、concern も wish も null */
+export interface Voice {
+  member: MemberId;
+  concern: ConcernId | null;
+  /** 話に出てくる人 */
+  about: MemberId | null;
+  wish: Wish | null;
+}
+
 /** 起きたこと。プレイヤーに見せてよいものは SPEC.md 7章の表に従う */
 export type SimEvent =
   | { type: 'block_started'; blockId: string; owner: MemberId }
@@ -167,8 +198,8 @@ export type SimEvent =
   | { type: 'chat_posted'; blockId: string; owner: MemberId }
   /** member が、about さんの札がボードごとに違うのを見て迷った。spot は、違いに気づいたボード */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
-  /** ふりかえりを開いた。次の朝から、できる操作が1つ増える */
-  | { type: 'retro_held' }
+  /** ふりかえりを開き、1人の話を聞いた */
+  | { type: 'retro_held'; voice: Voice }
   | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
   /** どちらかが出張して離れ、前の日からの助け合いが途切れた */
   | { type: 'help_cut_off'; blockId: string; owner: MemberId; helper: MemberId }
@@ -225,7 +256,7 @@ export interface GameState {
   factory: Factory;
   /** 次に始まる日。1 から 10。11 なら終了 */
   day: number;
-  /** 1日の朝にできる操作の数。ふりかえりを開くたびに1つ増える */
+  /** 1日の朝にできる操作の数 */
   morningLimit: number;
   tools: {
     /** 置いた順。朝会と夕会は、1枚目の前で開く */

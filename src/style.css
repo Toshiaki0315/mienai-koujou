@@ -297,6 +297,11 @@ button:focus-visible {
   border-radius: 4px;
 }
 
+/* ふりかえりの話は、課題と導入したいツールの2行になる */
+.bubble.voice {
+  max-width: 17rem;
+}
+
 .bubble small {
   display: block;
   color: var(--ink-soft);
@@ -486,6 +491,42 @@ button:focus-visible {
 
 .evening-note b {
   margin-right: 0.75rem;
+}
+
+/* ふりかえりで聞いた話。夕方と、次からの朝に出す */
+.voice-note {
+  flex-basis: 100%;
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--who);
+  background: var(--card);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+section.voice-note h2 {
+  margin: 0 0 0.125rem;
+  padding: 0;
+  border: 0;
+  font-size: 0.8125rem;
+}
+
+.side .voice-note {
+  margin-bottom: 1rem;
+}
+
+.voice-note dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 0.75rem;
+  margin: 0;
+}
+
+.voice-note dt {
+  color: var(--ink-soft);
+}
+
+.voice-note dd {
+  margin: 0;
 }
 
 /* 金曜の夕方の見立て */

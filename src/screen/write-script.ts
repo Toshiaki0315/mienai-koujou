@@ -37,14 +37,18 @@ import {
   type HelpScene,
   type Highlight,
   type RecordLine,
-  type Span,
+  type SlowSpan,
 } from './script';
-import { actionLabel, ELSEWHERE, san, TOOL_NAME } from './words';
+import { HELP_SECONDS, VOICE_SECONDS } from './playback';
+import { actionLabel, ELSEWHERE, san, TOOL_NAME, voiceWords } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
-/** ふりかえりは、会議室から戻る時間をとって、少し早めに終える */
-const RETRO = { gathered: 0.14, talkTo: 0.74, back: 0.9 };
+/**
+ * ふりかえりは、会議室から戻る時間をとって、少し早めに終える。
+ * あんどんは席を立つ前に鳴らし、助けに行くところに寄る前に、話し終える
+ */
+const RETRO = { ring: 0.02, gathered: 0.14, voiceTo: 0.58, talkTo: 0.74, back: 0.9 };
 const WALK = { backFirst: 0.22, fidget: 0.18, done: 0.92, doneIfHelp: 0.7 };
 const DESK = { back: 0.5, backToRing: 0.25, ring: 0.27 };
 /** 相手の席に着く時刻 */
@@ -74,11 +78,14 @@ const find = <T extends PublicEvent['type']>(hour: PublicHour, type: T) =>
   hour.events.filter((e): e is EventOf<T> => e.type === type);
 
 /** 重なっているところを、ひとつにまとめる */
-function mergeSpans(spans: readonly Span[]): Span[] {
-  const merged: Span[] = [];
+function mergeSpans(spans: readonly SlowSpan[]): SlowSpan[] {
+  const merged: SlowSpan[] = [];
   for (const span of spans.toSorted((a, b) => a.from - b.from)) {
     const last = merged.at(-1);
-    if (last && span.from < last.to) last.to = Math.max(last.to, span.to);
+    if (last && span.from < last.to) {
+      last.to = Math.max(last.to, span.to);
+      last.seconds = Math.max(last.seconds, span.seconds);
+    }
     else merged.push({ ...span });
   }
   return merged;
@@ -103,7 +110,7 @@ type HourKind = 'meeting' | 'retro' | 'walk' | 'desk';
 
 function kindOf(hour: PublicHour, tick: number): HourKind {
   if (hour.meeting) return 'meeting';
-  if (hour.retro) return 'retro';
+  if (hour.voice) return 'retro';
   return WALK_TICKS.has(tick) ? 'walk' : 'desk';
 }
 
@@ -135,7 +142,7 @@ class ScriptWriter {
   private readonly cues: Cue[] = [];
   private readonly cardChanges: CardChange[] = [];
   private readonly records: RecordLine[] = [];
-  private readonly slow: Span[] = [];
+  private readonly slow: SlowSpan[] = [];
   private readonly highlights: Highlight[] = [];
   private readonly helps: HelpScene[];
 
@@ -233,12 +240,21 @@ class ScriptWriter {
     }
   }
 
-  private holdRetro({ tick }: Now): void {
+  private holdRetro(now: Now): void {
+    const { tick, hour } = now;
     for (const m of this.present) {
       this.go(m, meetingPlace('meeting', m), tick, tick + RETRO.gathered);
-      this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
+      // 助け合いに向かう2人は、会議室からそのまま動く
+      if (!leaves(now, m)) this.go(m, this.baseOf(m), tick + RETRO.talkTo, tick + RETRO.back);
     }
-    this.record(tick, tick + RETRO.gathered, '会議室で、ふりかえりを開いた');
+    const voice = hour.voice!;
+    const { member } = voice;
+    const span = { from: tick + RETRO.gathered, to: tick + RETRO.voiceTo };
+    this.cues.push({ type: 'voice', ...span, member, voice });
+    this.slow.push({ ...span, seconds: VOICE_SECONDS });
+    const { issue, wish } = voiceWords(voice);
+    const wanted = wish ? `。${wish.label}は、${wish.text}` : '';
+    this.record(tick, span.from, `ふりかえりで、${san(member)}「${issue}」${wanted}`);
   }
 
   private walkAround({ tick, hour: { people }, walkDone, arrivals }: Now): void {
@@ -306,7 +322,7 @@ class ScriptWriter {
       const from =
         kind === 'walk'
           ? (arrivals.get(member)?.get(spot) ?? tick)
-          : tick + (kind === 'meeting' ? MEETING.ring : DESK.ring);
+          : tick + { meeting: MEETING, retro: RETRO, desk: DESK }[kind].ring;
       this.cues.push({ type: 'ring', from, to: from + RING_HOURS, member, spot });
       this.record(tick, from, `${san(member)}が、あんどんを鳴らした「${issue.text}」`);
     }
@@ -340,7 +356,7 @@ class ScriptWriter {
       this.go(helper, besideSeatOf(owner, helper), leaveAt, until);
       this.go(owner, seatOf(owner), from, until - 0.04);
       this.cues.push({ type: 'alert', from, to: until, member: helper });
-      this.slow.push({ from: leaveAt, to: until });
+      this.slow.push({ from: leaveAt, to: until, seconds: HELP_SECONDS });
       this.highlights.push({ from, to: until, pair, strength: 1 });
       const solvedAt = this.solvedTime(tick + BALANCE.helpHours - 1);
       this.helps.push({ ...pair, from, to: Infinity, leaveAt, arriveAt: until, solvedAt });
@@ -389,7 +405,7 @@ class ScriptWriter {
   private solvedTime(tick: number): number {
     const { hours, tools } = this.view;
     const hour = hours[tick];
-    if (hour?.retro) return tick + SOLVED_AT.retro;
+    if (hour?.voice) return tick + SOLVED_AT.retro;
     const hasMeeting = hour ? hour.meeting : tools.standup;
     return tick + SOLVED_AT[hasMeeting ? 'meeting' : 'usual'];
   }
