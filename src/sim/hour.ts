@@ -115,16 +115,22 @@ export const leavesToOther = ({ state, rng }: Hour, board: Board, block: Block) 
 
 /** 詰まりを出した。前に「順調」としたことは打ち消す */
 export function speakUp(block: Block): void {
+  block.told = true;
   block.unsaid = false;
 }
 
+/** 詰まりを出せなかった。どこかの場でもう伝えてあるなら、言い出せなかったことにはならない */
+export function keepIn(block: Block): void {
+  if (!block.told) block.unsaid = true;
+}
+
 /**
- * 「順調」とした。気づいている詰まりがあれば、言い出せなかったことになる。
+ * 「順調」とした。気づいている詰まりがあれば、伏せたことになり、今日はもう「止まり」と書かない。
  * 詰まりがないときの正直な「順調」は、同じ日にあとから起きた詰まりを書く妨げにならない
  */
 export function sayOk(hour: Hour, member: MemberId): void {
   const block = noticedBlockOf(hour.state, member);
   if (!block) return;
-  block.unsaid = true;
+  keepIn(block);
   hour.keptQuiet.add(member);
 }

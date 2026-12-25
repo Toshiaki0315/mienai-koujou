@@ -11,8 +11,8 @@ import { NONE } from './helpers';
 export type Step = MorningAction | ((state: GameState) => MorningAction);
 export type Plan = Record<number, Step>;
 
-/** day 日目に、全員がいちばんよく前を通った共用の場所 */
-export function busiestOn(state: GameState, day: number): SpotId {
+/** 共用の場所を、day 日目に全員がよく前を通った順に並べたもの */
+export function rankedOn(state: GameState, day: number): SpotId[] {
   const { ticks } = state.history[day - 1]!;
   const score = (spot: SpotId) => {
     const each = MEMBERS.map(
@@ -21,8 +21,11 @@ export function busiestOn(state: GameState, day: number): SpotId {
     const total = each.reduce((a, b) => a + b, 0);
     return Math.min(...each) * 100 + each.filter(Boolean).length * 10 + total;
   };
-  return [...SHARED_SPOTS].sort((a, b) => score(b) - score(a))[0]!;
+  return [...SHARED_SPOTS].sort((a, b) => score(b) - score(a));
 }
+
+/** day 日目に、全員がいちばんよく前を通った共用の場所 */
+export const busiestOn = (state: GameState, day: number): SpotId => rankedOn(state, day)[0]!;
 
 export const board = (state: GameState): MorningAction => ({
   type: 'place',

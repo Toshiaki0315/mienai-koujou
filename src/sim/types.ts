@@ -123,7 +123,9 @@ export interface Block {
   rung: boolean;
   /** この詰まりで鳴らして、灯りがついたままのあんどんの場所。解けたら消える */
   lamps: SpotId[];
-  /** 本人が気づいたうえで、最後に「順調」とした、またはあんどんを鳴らさなかった */
+  /** 本人が、どこかの場で一度でも伝えたか。伝えたことは、誰も気づかなくても消えない */
+  told: boolean;
+  /** 本人が気づいたうえで、まだ一度も伝えられずにいる。「順調」としたか、鳴らすか書き込むかをためらった */
   unsaid: boolean;
   /** 札が赤くなってから、解ける人がボードの前にいながら見なかった */
   overlooked: boolean;
@@ -145,6 +147,8 @@ export interface BoardCard {
 
 export interface Board {
   spot: SpotId;
+  /** この場所に置いた日。動かしたら、その日になる */
+  placedOn: number;
   /** 鮮度。ボードの前にいるときに、更新したり見たりする確率 */
   freshness: number;
   /** まだ一度も書いていなければ null */

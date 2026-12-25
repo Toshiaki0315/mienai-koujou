@@ -57,6 +57,7 @@ export function addOpenBlock(
     noticedAt: null,
     lamps: [],
     rung: false,
+    told: false,
     unsaid: false,
     overlooked: false,
     notUpdated: false,
@@ -77,6 +78,7 @@ export function playDays(state: GameState, count: number, action = NONE): GameSt
 /** まだ何も書いていないボード */
 export const blankBoard = (spot: SpotId, freshness = 0.9): Board => ({
   spot,
+  placedOn: 1,
   freshness,
   cards: forEachMember(() => null),
 });

@@ -37,24 +37,21 @@ const respond = (state: GameState): MorningAction => {
   return type === 'detour' && state.day === 7 ? moveTo(6)(state) : NONE;
 };
 
-/**
- * 下の100の工場で測った、間に合う割合と、課題を解決できる割合。
- * SPEC.md 6章の表は200の工場で測ったので、数ポイントずれる
- */
+/** 間に合う割合と、課題を解決できる割合。SPEC.md 6章の表と同じ、課題ごとに200の工場で測った */
 const MEASURED: Record<ChallengeId, Record<'fixed' | 'answered', [onTime: number, solved: number]>> = {
-  empty: { fixed: [0.75, 0.66], answered: [0.87, 0.96] },
-  unread: { fixed: [0.65, 0.54], answered: [0.85, 0.87] },
-  scattered: { fixed: [0.68, 0.58], answered: [0.81, 0.87] },
-  noisy: { fixed: [0.71, 0.61], answered: [0.83, 0.89] },
-  quiet: { fixed: [0.64, 0.48], answered: [0.81, 0.79] },
+  empty: { fixed: [0.785, 0.655], answered: [0.895, 0.945] },
+  unread: { fixed: [0.68, 0.585], answered: [0.865, 0.9] },
+  scattered: { fixed: [0.695, 0.59], answered: [0.83, 0.87] },
+  noisy: { fixed: [0.67, 0.605], answered: [0.825, 0.87] },
+  quiet: { fixed: [0.645, 0.48], answered: [0.795, 0.82] },
 };
 
 describe('課題と2週目の出来事がある工場', () => {
-  const FACTORIES = Array.from({ length: 700 }, (_, i) => createFactory(i + 1));
+  const FACTORIES = Array.from({ length: 1100 }, (_, i) => createFactory(i + 1));
 
   test.each(Object.keys(FIXES) as ChallengeId[])('%s：手を打つほど、うまくいく', (challenge) => {
-    const factories = FACTORIES.filter((f) => f.factory.challenge === challenge).slice(0, 100);
-    expect(factories).toHaveLength(100);
+    const factories = FACTORIES.filter((f) => f.factory.challenge === challenge).slice(0, 200);
+    expect(factories).toHaveLength(200);
     const rates = (plan: Plan) => {
       const games = factories.map((f) => play(f, plan));
       return { onTime: rateOf(games, isOnTime), solved: rateOf(games, isSolved) };

@@ -230,6 +230,23 @@ describe('知らせが多すぎるとき（無視）', () => {
     expect(again).toBeGreaterThan(5);
   });
 
+  test('解ける人がもう知っていれば、顔を上げなくても、埋もれたことにはならない', () => {
+    let missed = 0;
+    for (const seed of SEEDS) {
+      const state = ring(seed, ['corridor', 'entrance'], true);
+      // 田中さんは、知ってはいるが、別の人を助けている最中で動けない
+      state.members.tanaka.knows.push('sato-test');
+      addOpenBlock(state, 'watanabe', 'tanaka', { noticed: true });
+      state.helps.push({ blockId: 'watanabe-test', owner: 'watanabe', helper: 'tanaka', hoursLeft: 4 });
+      const events = eventsOf(playDay(state, NONE));
+      const after = playDay(state, NONE).blocks.find((b) => b.id === 'sato-test')!;
+      for (const e of events)
+        if (e.type === 'andon_rung' && !e.interrupted.includes('tanaka')) missed++;
+      expect(after.overload).toBeNull();
+    }
+    expect(missed).toBeGreaterThan(20);
+  });
+
   test('知らせの場をなくすと、埋もれたことは忘れる', () => {
     const state = calmGame();
     const block = addOpenBlock(state, 'sato', 'tanaka', { noticed: true, overload: 'ignored' });
@@ -276,6 +293,20 @@ describe('チャット', () => {
     state = playDays(state, 8);
     expect(state.tools.chat!.attention).toBeCloseTo(BALANCE.chat.attentionMin);
     expect(lastDay(state).overhead.chat).toBeCloseTo(0.25 * 6);
+  });
+
+  test('あんどんを鳴らせなかった人も、同じ日にチャットなら書ける', () => {
+    let instead = 0;
+    for (const seed of SEEDS) {
+      const state = calmGame(seed);
+      addOpenBlock(state, 'sato', 'tanaka', { noticed: true });
+      // 自分の席の横にあるので、9時台に必ず、鳴らすかどうかを迷う
+      state.tools.andon = [{ spot: 'line' }];
+      state.tools.chat = { attention: BALANCE.chat.attentionStart };
+      const day = playDay(state, NONE);
+      if (!countOf(day, 'andon_rung') && countOf(day, 'chat_posted')) instead++;
+    }
+    expect(instead).toBeGreaterThan(20);
   });
 
   test('1件につき1日1回まで。その日に会で話したことは書かない', () => {

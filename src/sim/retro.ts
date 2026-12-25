@@ -53,18 +53,21 @@ const wantsPlace = ({ isTalkative }: Speaker) =>
 const myTroubles = (speaker: Speaker) =>
   find(speaker, 'noticed').filter((e) => e.owner === speaker.me && isRecent(speaker, e.at));
 
-/** 歩いた時間に、前を通った場所。助け合いやふりかえりで歩かなかった時間は、数えない */
+/** 歩いた時間に、前を通った場所と、その日。助け合いやふりかえりで歩かなかった時間は、数えない */
 function recentWalks({ hour, me }: Speaker) {
   const { factory } = hour.state;
   const today = { day: hour.now.day, ticks: hour.ticks };
   return [...hour.history.slice(-1), today]
     .filter(({ day }) => !isAway({ day, factory }, me))
-    .flatMap(({ ticks }) => ticks.filter((_, tick) => BALANCE.walkTicks.some((t) => t === tick)))
-    .filter(
-      ({ members, events }) =>
-        members[me].activity !== 'help' && !events.some((e) => e.type === 'retro_held'),
-    )
-    .map(({ members }) => members[me].passed);
+    .flatMap(({ day, ticks }) =>
+      ticks
+        .filter((_, tick) => BALANCE.walkTicks.some((t) => t === tick))
+        .filter(
+          ({ members, events }) =>
+            members[me].activity !== 'help' && !events.some((e) => e.type === 'retro_held'),
+        )
+        .map(({ members }) => ({ day, passed: members[me].passed })),
+    );
 }
 
 /** 気になっていること。上にあるものほど、先に話す */
@@ -90,15 +93,20 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
     return { wishes: [...start('standup', 'kanban'), fewer] };
   },
 
-  /** かんばんの前を通らない */
+  /**
+   * 歩くときに、かんばんの前を通らない。まだそこになかった日に歩いた分は、数えない。
+   * 会で集まったときに見ていても、そのあとに書かれたことには気づけないので、会は数えない
+   */
   board_unseen(speaker) {
-    const spots = speaker.hour.state.tools.kanban.map((b) => b.spot);
-    const walks = recentWalks(speaker);
+    const { kanban } = speaker.hour.state.tools;
+    const walks = recentWalks(speaker).flatMap(({ day, passed }) => {
+      const there = kanban.filter((b) => b.placedOn <= day);
+      return there.length ? [there.some((b) => passed.includes(b.spot))] : [];
+    });
     const isOff =
-      spots.length > 0 &&
-      !spots.includes(OWN_SPOT[speaker.me]) &&
+      !kanban.some((b) => b.spot === OWN_SPOT[speaker.me]) &&
       walks.length >= RULES.walksToTell &&
-      !walks.some((passed) => passed.some((spot) => spots.includes(spot)));
+      !walks.includes(true);
     return isOff ? { wishes: [{ tool: 'kanban', how: 'move' }] } : null;
   },
 

@@ -59,6 +59,7 @@ function applyToSpot(ledger: Ledger, action: SpotAction): void {
     else
       tools.kanban.push({
         spot: action.spot,
+        placedOn: state.day,
         freshness: BALANCE.kanban.freshStart,
         cards: forEachMember(() => null),
       });
@@ -73,7 +74,10 @@ function applyToSpot(ledger: Ledger, action: SpotAction): void {
   } else {
     refuseTaken(placed.filter((_, i) => i !== index), action.spot);
     placed[index]!.spot = action.spot;
-    if (tool === 'kanban') tools.kanban[index]!.freshness = BALANCE.kanban.freshAfterMove;
+    if (tool === 'kanban') {
+      tools.kanban[index]!.freshness = BALANCE.kanban.freshAfterMove;
+      tools.kanban[index]!.placedOn = state.day;
+    }
     loseTime(ledger, 'move', BALANCE.moveHours);
   }
   if (tool === 'kanban') forgetBoardVisits(state);

@@ -379,6 +379,56 @@ describe('ふりかえりで考えること', () => {
     expect(after(look('sato', 2), look('suzuki', 3), look('suzuki', 5))).not.toBe('board_stale');
   });
 
+  test('どこかの場で一度でも伝えた困りごとは、「言い出せなかった」に数えない', () => {
+    const tells = (e: SimEvent) =>
+      ['said_at_standup', 'said_at_evening', 'andon_rung', 'chat_posted'].includes(e.type) ||
+      (e.type === 'card_updated' && e.status === 'stuck');
+    let hidAfterwards = 0;
+    for (const seed of SEEDS) {
+      // チャットには書けても、夕会では「順調です」と言う人がいる
+      const state = playDays(
+        playDay(withLimit(createGame(seed), 2), [EVENING, CHAT]),
+        FRIDAY - 1,
+      );
+      const told = new Set(
+        eventsOf(state).flatMap((e) => (tells(e) && 'blockId' in e && e.blockId ? [e.blockId] : [])),
+      );
+      for (const { ticks } of state.history) {
+        const events = ticks.flatMap((t) => t.events);
+        const said = events.flatMap((e) => (e.type === 'said_at_evening' ? [e.owner] : []));
+        for (const e of events) if (e.type === 'chat_posted' && !said.includes(e.owner)) hidAfterwards++;
+      }
+      for (const b of state.blocks) if (told.has(b.id)) expect(b.unsaid, b.id).toBe(false);
+    }
+    expect(hidAfterwards).toBeGreaterThan(50);
+    for (const { after } of said('silent')) {
+      const told = eventsOf(after).filter(tells).map((e) => ('blockId' in e ? e.blockId : null));
+      expect(after.blocks.some((b) => b.noticed && !told.includes(b.id))).toBe(true);
+    }
+  });
+
+  test('かんばんの前を通らないと言うのは、そこにあった日に歩いた分だけで考える。会で集まったことは数えない', () => {
+    const after = (morning: MorningAction[], placedOn: number) => {
+      const state = quietFriday([board('meeting'), ...morning]);
+      state.tools.kanban[0]!.placedOn = placedOn;
+      state.history = structuredClone(state.history);
+      for (const t of state.history.at(-1)!.ticks) t.members.ito.passed = ['tea'];
+      return talk(state, ['ito']).concern;
+    };
+    expect(after([], 1)).toBe('board_unseen');
+    expect(after([], FRIDAY - 1)).toBe('board_unseen');
+    expect(after([STANDUP], 1)).toBe('board_unseen');
+    // 金曜の朝に置いたなら、木曜に通らなかったのは当たり前
+    expect(after([], FRIDAY)).not.toBe('board_unseen');
+  });
+
+  test('かんばんを置いた日と動かした日を覚えている', () => {
+    const placed = playDays(playDay(calmGame(), board('lab')), 2);
+    expect(placed.tools.kanban[0]!.placedOn).toBe(1);
+    const moved = playDay(placed, { type: 'move', tool: 'kanban', spot: 'tea' });
+    expect(moved.tools.kanban[0]!.placedOn).toBe(4);
+  });
+
   test('今ある場のほかに思いつかなくても、気になっていることは話す', () => {
     const state = quietFriday([board('line'), CHAT]);
     addOpenBlock(state, 'sato', 'tanaka', { noticed: true, unsaid: true });

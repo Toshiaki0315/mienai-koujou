@@ -175,7 +175,11 @@ async function play({ width, height, calm, seed, plan }) {
         } else {
           await run(`find('最後まで描く').focus()`);
           await run(`press('最後まで描く')`);
-          await expectTrue('答え合わせのあと、説明を飛ばした所に移っています', `document.activeElement.matches('.after h2')`);
+          await expectTrue('答え合わせを描き終えたあと、すぐ上のことばに移っていません', `document.activeElement.matches('.caption')`);
+          await expectTrue(
+            '答え合わせを描き終えたあと、選んでいる所が画面の外にあります',
+            `(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(document.activeElement.getBoundingClientRect())`,
+          );
         }
         await fits('答え合わせ');
         await run(`press('${day === 5 ? '第2週の月曜' : '結果'}')`);

@@ -2,7 +2,17 @@
 
 import { BALANCE, isHeardByAll, MEMBERS, OWN_SPOT } from './balance';
 import { isAway } from './factory';
-import { chance, helpOf, isAt, learn, noticedBlockOf, speakUp, type Hour } from './hour';
+import {
+  chance,
+  helpOf,
+  isAt,
+  keepIn,
+  knows,
+  learn,
+  noticedBlockOf,
+  speakUp,
+  type Hour,
+} from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
 import type { Block, GameState, MemberId, SpotId } from './types';
@@ -89,7 +99,7 @@ export function ringAndon(hour: Hour): void {
 
     hour.consideredRinging.add(block.id);
     if (!chance(rng, honestyOf(state.members[member].trust) * BALANCE.openness[member])) {
-      block.unsaid = true;
+      keepIn(block);
       continue;
     }
 
@@ -102,9 +112,10 @@ export function ringAndon(hour: Hour): void {
     hour.events.push({ type: 'andon_rung', blockId: block.id, owner: member, spot, interrupted });
     reach(hour, block, { by: 'andon', spot }, interrupted);
     if (!block.lamps.includes(spot)) block.lamps.push(spot);
-    // 鳴らすのは1件につき1回。解ける人が顔を上げなかったときだけ、次の日にもう一度鳴らせる
+    // 鳴らすのは1件につき1回。解ける人が顔を上げなかったときだけ、次の日にもう一度鳴らせる。
+    // 別の場でもう知っていて顔を上げなかったのかどうかは、鳴らした人にはわからない
     block.rung = interrupted.includes(block.needs);
-    if (block.rung) block.overload = null;
+    if (knows(state, block.needs, block)) block.overload = null;
     else block.overload = canHear(hour, block.needs, spot) ? 'ignored' : 'unheard';
     const { annoyedFromNthRing, annoyedTrust } = BALANCE.andon;
     if (hour.ringers.length >= annoyedFromNthRing) addTrust(state.members[member], annoyedTrust);
@@ -113,7 +124,8 @@ export function ringAndon(hour: Hour): void {
 
 /**
  * 手順4。どこにいても書ける。声に出さなくてよいので、口に出しやすさは掛けない。
- * 助けが来るまで、次の日も書く。解ける人が知っているかは書く人にはわからないので、催促になる
+ * 助けが来るまで、次の日も書く。解ける人が知っているかは書く人にはわからないので、催促になる。
+ * あんどんを鳴らせなかった人（consideredRinging）も書ける。みんなの手を止めずに出せる、別の機会になる
  */
 export function postToChat(hour: Hour): void {
   const { state, rng } = hour;
@@ -127,7 +139,7 @@ export function postToChat(hour: Hour): void {
 
     hour.consideredPosting.add(block.id);
     if (!chance(rng, honestyOf(state.members[member].trust))) {
-      block.unsaid = true;
+      keepIn(block);
       continue;
     }
     speakUp(block);
@@ -136,6 +148,6 @@ export function postToChat(hour: Hour): void {
     const interrupted = MEMBERS.filter((m) => m !== member && notices(hour, probability));
     hour.events.push({ type: 'chat_posted', blockId: block.id, owner: member, interrupted });
     reach(hour, block, { by: 'chat' }, interrupted);
-    block.overload = interrupted.includes(block.needs) ? null : 'ignored';
+    block.overload = knows(state, block.needs, block) ? null : 'ignored';
   }
 }

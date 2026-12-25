@@ -117,7 +117,7 @@ export const actionPlan = (action: MorningAction): string | null =>
 const CONCERN_WORDS: Readonly<Record<ConcernId, (about: string) => string>> = {
   boards_differ: () => 'ボードごとに書いてあることが違って、迷いました',
   noisy: () => '知らせのたびに手が止まって、なかなか作業に戻れません',
-  board_unseen: () => 'かんばんの前を通らない人がいて、書いてあることに気づけていません',
+  board_unseen: () => '席を立って歩くときに、かんばんの前を通らない人がいて、書き足されたことに気づけていません',
   no_place: () => '困ったときに、それを出す場がありませんでした',
   silent: () => '困っていても、なかなか言い出せませんでした',
   unnoticed: () => '作業が止まっていることに、自分でもしばらく気づきませんでした',

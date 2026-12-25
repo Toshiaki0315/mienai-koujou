@@ -10,26 +10,12 @@ import { publicDay, publicMorning } from './screen/public-day';
 import { resultScreen } from './screen/result-screen';
 import { reviewWeek, type Week } from './screen/review';
 import { reviewScreen } from './screen/review-screen';
+import { pickSeed, seedIn } from './screen/seed';
 import { prepareSound } from './screen/sound';
 import { weekdayOf } from './screen/words';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const screen = new GameScreen();
-/** 工場の番号の範囲。研修で伝えやすいように、3けたまでにする */
-const MAX_SEED = 999;
-
-/** URL の ?seed= で指定した工場の番号。研修で、全員が同じ工場を遊ぶときに使う */
-function seedFromUrl(): number | null {
-  const text = new URLSearchParams(location.search).get('seed');
-  const seed = Number(text);
-  return text && Number.isInteger(seed) ? seed : null;
-}
-
-/** でたらめに選んだ工場の番号。except とは違うものにする */
-function pickSeed(except?: number): number {
-  const seeds = Array.from({ length: MAX_SEED }, (_, i) => i + 1).filter((s) => s !== except);
-  return seeds[Math.floor(Math.random() * seeds.length)]!;
-}
 
 /** 画面を入れ替えて、上から見せる */
 function show(node: HTMLElement): void {
@@ -135,4 +121,4 @@ function play(seed: number, last: PlayRecord | null = null): void {
 }
 
 // 番号を指定していなければ、開くたびに違う工場で始める
-showStart(seedFromUrl() ?? pickSeed());
+showStart(seedIn(location.search) ?? pickSeed());

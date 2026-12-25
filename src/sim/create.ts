@@ -55,6 +55,7 @@ function createBlocks(rng: Rng, owner: MemberId, cardHours: readonly number[]): 
       noticedAt: null,
       rung: false,
       lamps: [],
+      told: false,
       unsaid: false,
       overlooked: false,
       notUpdated: false,
@@ -88,6 +89,7 @@ export function createGame(seed: number, factory: Factory = PLAIN): GameState {
     tools: {
       kanban: factory.kanban.map((spot) => ({
         spot,
+        placedOn: 1,
         freshness:
           factory.challenge === 'unread'
             ? BALANCE.challenge.unreadFreshness

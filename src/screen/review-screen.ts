@@ -119,17 +119,15 @@ export function reviewScreen(
         : 'この週は、止まっていたことがすべて見えていました',
     );
     // ひとりでに描き終えたときは、読んでいるところを動かさない。
-    // 「最後まで描く」を選んでいたときだけ、そのボタンが消えるので、すぐ下の見出しへ移す
+    // 「最後まで描く」を選んでいたときだけ、そのボタンが消えるので、すぐ上のことばへ移す。
+    // 下の見出しは画面の外にあることがあり、「次へ」に飛ぶと、あいだの説明を読み飛ばしてしまう
     const hadFocus = document.activeElement === skip;
     skip.hidden = true;
     after.hidden = false;
     if (!hadFocus) return;
-    // 「次へ」に飛ぶと、あいだの説明を読み飛ばしてしまう。はじめの見出しから読めるようにする
-    const first = after.querySelector('h2')!;
-    first.tabIndex = -1;
-    first.focus({ preventScroll: true });
-    // キーボードで選んでいるなら、枠が見えるところまで動かす。マウスなら、帯を見たままにする
-    if (first.matches(':focus-visible')) first.scrollIntoView({ block: 'nearest' });
+    caption.tabIndex = -1;
+    caption.focus({ preventScroll: true });
+    caption.scrollIntoView({ block: 'nearest' });
   };
 
   let seconds = 0;

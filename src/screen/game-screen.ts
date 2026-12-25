@@ -66,6 +66,9 @@ import {
 /** 1日のうちの最後の時刻。これより先は、見せ場を見終わるための余韻 */
 const LAST_MOMENT = DAY_END - 1e-6;
 
+/** 記録のいちばん下を見ているとみなす、残りの長さ（px）。1行に満たないずれは、読み返しではない */
+const NEAR_END = 16;
+
 /** 人も、合図も、助け合いの見せ場もない床 */
 const EMPTY_FLOOR = {
   poses: null,
@@ -509,9 +512,14 @@ export class GameScreen {
     this.cards.replaceChildren(...boardSections(boards, isBrief));
   }
 
-  /** 記録は増えるだけなので、足りない分を足す。空を渡せば消える */
+  /**
+   * 記録は増えるだけなので、足りない分を足す。空を渡せば消える。
+   * いちばん下を見ていれば、新しい行を追う。前の行を読み返しているあいだは、動かさない
+   */
   private showRecords(lines: DayScript['records']): void {
     if (lines.length < this.records.childElementCount) this.records.replaceChildren();
+    const { scrollTop, clientHeight, scrollHeight } = this.records;
+    const isAtEnd = scrollHeight - scrollTop - clientHeight < NEAR_END;
     const added = lines.slice(this.records.childElementCount);
     if (added.length === 0) return;
     this.records.setAttribute('aria-live', this.addsInBulk ? 'off' : 'polite');
@@ -519,7 +527,7 @@ export class GameScreen {
     // 1行だけ増えたときは、今起きたこととして目立たせる。まとめて増えるのは、作り直したとき
     if (items.length === 1) items[0]!.classList.add('new');
     this.records.append(...items);
-    this.records.scrollTop = this.records.scrollHeight;
+    if (isAtEnd) this.records.scrollTop = this.records.scrollHeight;
   }
 }
 
