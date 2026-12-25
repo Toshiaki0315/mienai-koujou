@@ -54,7 +54,8 @@ export class Floor {
     drawRoom(ctx);
   }
 
-  draw(scene: Scene): void {
+  /** calm なら、揺れたり跳ねたりさせない。どこにいて、何が起きたかは、同じように見せる */
+  draw(scene: Scene, calm = false): void {
     // 画面に出た直後は、まだ大きさが決まっていない。決まったときに、もう一度呼ばれる
     if (this.background.width === 0 || this.background.height === 0) return;
     const { ctx } = this;
@@ -71,11 +72,16 @@ export class Floor {
 
     const { poses, focus, trails, knots } = scene;
     const size = this.personSize();
+    const beat = calm ? 0 : scene.time;
+    const gesture = (m: MemberId, all: Record<MemberId, Pose>) => {
+      const { hop, hand } = gestureOf(m, scene, all, size);
+      return { hop: calm ? 0 : hop, hand };
+    };
     const drawMembers = (members: readonly MemberId[]) => {
       const people = poses
         ? members.map((m) => ({
             y: poses[m].point.y,
-            draw: () => drawPerson(ctx, m, poses[m], gestureOf(m, scene, poses, size), scene.time, size),
+            draw: () => drawPerson(ctx, m, poses[m], gesture(m, poses), beat, size),
           }))
         : [];
       const desks = members.map((m) => ({ y: deskY(m), draw: () => drawDesk(ctx, m, scene) }));
@@ -94,8 +100,8 @@ export class Floor {
     }
     drawMembers(focus ? MEMBERS.filter(isLit) : MEMBERS);
     if (!poses) return;
-    for (const knot of knots) drawKnot(ctx, knot, scene.time, size);
-    for (const cue of scene.cues) drawMark(ctx, cue, poses, scene.time, size);
+    for (const knot of knots) drawKnot(ctx, knot, beat, size);
+    for (const cue of scene.cues) drawMark(ctx, cue, poses, scene.time, size, calm);
   }
 
   /** 狭い画面でも、人の頭文字が読める大きさを保つ */

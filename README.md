@@ -37,9 +37,10 @@ make dmg          # アプリを入れた、配布用の build/mienai-koujou.dmg
 make dev          # 開発サーバー（npm run dev と同じ）。直すと、すぐ画面に出ます
 npm run check     # 型検査と単体テスト
 npm run accept    # 合格テスト。src/sim/ を変えたら通します
+npm run smoke     # できた dist/index.html を Chrome で開き、10日間を最後まで遊びます
 ```
 
-`SPEC.md` 8章の段階1から21は、すべて終わっています。次は、10章の試遊です。
+`SPEC.md` 8章の段階1から22は、すべて終わっています。次は、10章の試遊です。
 
 Claude Code に頼むときは、このフォルダで `claude` を起動します。決めごとは `CLAUDE.md` から毎回読まれます。
 
@@ -60,7 +61,8 @@ Claude Code に頼むときは、このフォルダで `claude` を起動しま�
 | `Makefile` | `make dev`、`make html`、`make app`、`make dmg` の手順 |
 | `mac/` | Mac アプリの外側。窓、メニュー、アイコン |
 | `tests/acceptance/` | 設計の意図を固定する合格テスト |
-| `tests/unit/` | 単体テスト |
+| `tests/unit/` | 単体テスト。課題と出来事がある工場の難しさも見張る |
+| `scripts/` | 配布物の確認。1枚だけで動く形か、ブラウザで最後まで遊べるか |
 | `dist/index.html` | `make html` でできる、遊ぶための1枚 |
 | `.claude/settings.json` | 下の2つの仕掛け |
 

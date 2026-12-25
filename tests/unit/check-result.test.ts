@@ -27,6 +27,15 @@ describe('近くで確かめる', () => {
     expect(checkSato(playDays(first, daysAgo)).members.sato.trust).toBe(trust);
   });
 
+  test('10日目の昼にも確かめられる。その日も、手を加えた日に数える', () => {
+    const end = playDays(calmGame(), BALANCE.days);
+    expect(end.day).toBe(BALANCE.days + 1);
+    const checked = checkSato(end);
+    expect(getResult(end).operatedDays).toEqual([]);
+    expect(getResult(checked).operatedDays).toEqual([BALANCE.days]);
+    expect(() => checkSato(checked)).toThrow('1日に1人まで');
+  });
+
   test('その時間に止まっていたか、いつから、誰に聞きたいかがわかる', () => {
     const state = calmGame();
     addOpenBlock(state, 'sato', 'tanaka', { status: 'future', startedAt: null, at: 2.5 });

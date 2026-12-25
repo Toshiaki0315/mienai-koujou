@@ -225,11 +225,12 @@ export function drawMark(
   poses: Record<MemberId, Pose>,
   time: number,
   size: number,
+  calm: boolean,
 ): void {
   if (cue.type !== 'alert' && cue.type !== 'solved' && cue.type !== 'puzzled') return;
   const progress = (time - cue.from) / (cue.to - cue.from);
   // 少し大きく飛び出してから、もとの大きさに落ち着く
-  const t = Math.min(1, (time - cue.from) / 0.07) - 1;
+  const t = calm ? 0 : Math.min(1, (time - cue.from) / 0.07) - 1;
   const pop = 1 + 2.7 * t ** 3 + 1.7 * t ** 2;
   const members = cue.type === 'solved' ? cue.members : [cue.member];
   // 「！」は、着いたときに相手の顔に重ならないようにする

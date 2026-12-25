@@ -32,17 +32,19 @@ describe('2つめからの場', () => {
     playDay(playDay(calmGame(), board('tea')), { type: 'add', tool: 'kanban', spot: 'entrance' });
 
   test('もう1つ置くのは、同じ種類の場があるときだけ。同じ場所には置けない', () => {
-    expect(() => playDay(calmGame(), { type: 'add', tool: 'kanban', spot: 'tea' })).toThrow();
-    expect(() => playDay(two(), { type: 'add', tool: 'kanban', spot: 'tea' })).toThrow();
-    expect(() => playDay(two(), { type: 'move', tool: 'kanban', from: 'tea', spot: 'entrance' })).toThrow();
+    expect(() => playDay(calmGame(), { type: 'add', tool: 'kanban', spot: 'tea' })).toThrow('まだ置いていません');
+    expect(() => playDay(two(), { type: 'add', tool: 'kanban', spot: 'tea' })).toThrow('同じ場所には置けません');
+    expect(() => playDay(two(), { type: 'move', tool: 'kanban', from: 'tea', spot: 'entrance' })).toThrow(
+      '同じ場所には置けません',
+    );
     // かんばんとあんどんは、同じ場所に置ける
     expect(() => playDay(two(), { type: 'place', tool: 'andon', spot: 'tea' })).not.toThrow();
   });
 
   test('2つ以上あるときは、どれを動かすか外すかを示さなければならない', () => {
-    expect(() => playDay(two(), { type: 'remove', tool: 'kanban' })).toThrow();
-    expect(() => playDay(two(), { type: 'move', tool: 'kanban', spot: 'line' })).toThrow();
-    expect(() => playDay(two(), { type: 'remove', tool: 'kanban', from: 'line' })).toThrow();
+    expect(() => playDay(two(), { type: 'remove', tool: 'kanban' })).toThrow('2つ以上ある');
+    expect(() => playDay(two(), { type: 'move', tool: 'kanban', spot: 'line' })).toThrow('2つ以上ある');
+    expect(() => playDay(two(), { type: 'remove', tool: 'kanban', from: 'line' })).toThrow('そこにはありません');
     const left = playDay(two(), { type: 'remove', tool: 'kanban', from: 'tea' });
     expect(left.tools.kanban.map((b) => b.spot)).toEqual(['entrance']);
   });

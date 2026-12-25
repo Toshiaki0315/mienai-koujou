@@ -4,7 +4,7 @@ import { forEachMember, MEMBERS } from '../sim/balance';
 import type { DeptId, MemberId, SpotId, Voice } from '../sim/types';
 import { WIDE, type Camera } from './camera';
 import { setWho } from './colors';
-import { button, el } from './dom';
+import { button, el, prefersCalm } from './dom';
 import { Floor, type Scene } from './floor';
 import { CHAIRS, COLS, DEPT_LABEL, ROWS, SEAT, SPOT, type Point } from './layout';
 import type { Issue } from './words';
@@ -42,7 +42,6 @@ export class Stage {
   private readonly view = el('div', 'view');
   private readonly seatNames = forEachMember((m) => el('span', 'seat', MEMBER_NAME[m]));
   private readonly labels = nameLabels(this.seatNames);
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly bubbles = el('div', 'bubbles');
   private readonly spots = el('div', 'spots');
   /** 一覧で触れている場所か、動かす場が今ある場所 */
@@ -80,8 +79,9 @@ export class Stage {
   }
 
   draw(scene: Scene, speeches: readonly Speech[] = [], camera: Camera = WIDE): void {
-    this.floor.draw(scene);
-    this.lookAt(this.calm.matches ? WIDE : camera);
+    const calm = prefersCalm();
+    this.floor.draw(scene, calm);
+    this.lookAt(calm ? WIDE : camera);
     this.labels.style.opacity = String(1 - (scene.focus?.amount ?? 0) * 0.55);
     const { poses } = scene;
     if (!poses) return;

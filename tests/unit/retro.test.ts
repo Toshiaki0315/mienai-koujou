@@ -42,7 +42,7 @@ describe('1日の朝にできる操作の数', () => {
     const state = createGame(1);
     expect(state.morningLimit).toBe(1);
     expect(playDay(state, [STANDUP]).tools.standup).toBe(true);
-    expect(() => playDay(state, [STANDUP, board('tea')])).toThrow();
+    expect(() => playDay(state, [STANDUP, board('tea')])).toThrow('1つまで');
   });
 
   test('いくつか選べるときは、選んだ順にすべて効く', () => {
@@ -66,16 +66,16 @@ describe('1日の朝にできる操作の数', () => {
 describe('ふりかえりを開く', () => {
   test('開くことも、その朝の1つに数える。次の朝から変えられる数は、増えない', () => {
     let state = createGame(1);
-    expect(() => playDay(state, [RETRO, STANDUP])).toThrow();
+    expect(() => playDay(state, [RETRO, STANDUP])).toThrow('1つまで');
     for (let i = 0; i < 3; i++) {
       state = playDay(state, RETRO);
       expect(publicMorning(state)).toMatchObject({ limit: 1, tools: { retro: false } });
-      expect(() => playDay(state, [STANDUP, board('tea')])).toThrow();
+      expect(() => playDay(state, [STANDUP, board('tea')])).toThrow('1つまで');
     }
   });
 
   test('1日に2回は開けない', () => {
-    expect(() => playDay(withLimit(createGame(1), 2), [RETRO, RETRO])).toThrow();
+    expect(() => playDay(withLimit(createGame(1), 2), [RETRO, RETRO])).toThrow('1日に1回まで');
   });
 
   test('17時台に全員が1時間を使い、信頼が上がる。その時間は、ほかの場所を通らない', () => {

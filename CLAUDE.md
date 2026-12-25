@@ -5,10 +5,11 @@
 ## コマンド
 
 - 型検査と単体テスト: `npm run check`（作業を終えるたびに Stop フックでも走る）
-- 合格テスト: `npm run accept`（段階1が終わるまでは失敗していてよい。そのあとは `src/sim/` を変えるたびに通す）
+- 合格テスト: `npm run accept`（`src/sim/` を変えるたびに通す）
 - テスト1ファイル: `npx vitest run tests/unit/rng.test.ts`
 - 開発サーバー: `npm run dev`
-- 配布用の1枚HTML: `npm run build`（`dist/index.html` ができる）
+- 配布用の1枚HTML: `npm run build`（`dist/index.html` ができる。ほかのファイルに頼っていないかも確かめる）
+- 配布物をブラウザで最後まで遊ぶ確認: `npm run smoke`（`npm run build` のあとに。Chrome が必要）
 
 ## 進め方
 

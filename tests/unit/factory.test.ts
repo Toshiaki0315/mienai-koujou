@@ -101,7 +101,7 @@ describe('2週目の出来事', () => {
 
   test('出張中の人は、近くで確かめられない', () => {
     const state = playDays(withIncident(calmGame(), TRIP), 6);
-    expect(() => checkMember(state, 'tanaka', 3)).toThrow();
+    expect(() => checkMember(state, 'tanaka', 3)).toThrow('出張中');
     expect(checkMember(state, 'sato', 3).report.member).toBe('sato');
   });
 

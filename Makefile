@@ -46,8 +46,10 @@ dmg: app
 	rm -rf build/dmg
 	@echo "できました: $(DMG)"
 
-node_modules:
+# 依存パッケージの一覧が変わったら、入れ直す
+node_modules: package-lock.json
 	npm ci
+	touch node_modules
 
 # Apple シリコンと Intel の両方で動く形にまとめる
 build/mienai-koujou: mac/main.swift Makefile

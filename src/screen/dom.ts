@@ -25,6 +25,10 @@ export function primaryButton(text: string, onClick: () => void): HTMLButtonElem
   return node;
 }
 
+/** 動きを減らす設定にしているか */
+export const prefersCalm = (): boolean =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }

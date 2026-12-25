@@ -131,6 +131,8 @@ export class GameScreen {
   /** 今日、近くで確かめた時刻 */
   private checkedAt: number | undefined;
   private shownBoard = '';
+  /** 記録がまとめて増えるところか。読み上げの順番待ちをふさがないように、そのあいだは知らせない */
+  private addsInBulk = false;
 
   constructor() {
     this.speedButton.setAttribute('aria-pressed', 'false');
@@ -275,6 +277,7 @@ export class GameScreen {
     this.root.dataset.phase = 'day';
     this.frameClock.reset();
     this.checkedAt = undefined;
+    this.addsInBulk = false;
     this.stage.showSpots([], () => {});
     this.stage.markSpot(null);
     this.stage.allowPeople(true);
@@ -307,6 +310,7 @@ export class GameScreen {
       phase.script.cues.some((c) => c.type === type && before < c.from && c.from <= phase.time);
     if (starts('alert')) playNoticeSound();
     if (starts('solved')) playSolvedSound();
+    this.addsInBulk = false;
     this.render();
     if (phase.time >= phase.script.end) phase.onEvening();
   };
@@ -315,6 +319,7 @@ export class GameScreen {
     const { phase } = this;
     if (phase?.name !== 'day') return;
     phase.time = DAY_END;
+    this.addsInBulk = true;
     this.render();
     phase.onEvening();
   }
@@ -345,6 +350,7 @@ export class GameScreen {
       phase.script = writeScript(view, time);
       this.stage.allowPeople(false);
       setText(this.checkHint, `今日は、${san(member)}を近くで確かめました`);
+      this.addsInBulk = true;
       this.showRecords([]);
       this.render();
       return { lines, face: report.trustLevel };
@@ -480,6 +486,7 @@ export class GameScreen {
     if (lines.length < this.records.childElementCount) this.records.replaceChildren();
     const added = lines.slice(this.records.childElementCount);
     if (added.length === 0) return;
+    this.records.setAttribute('aria-live', this.addsInBulk ? 'off' : 'polite');
     const items = added.map(recordItem);
     // 1行だけ増えたときは、今起きたこととして目立たせる。まとめて増えるのは、作り直したとき
     if (items.length === 1) items[0]!.classList.add('new');

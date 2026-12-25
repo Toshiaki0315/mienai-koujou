@@ -15,7 +15,7 @@ import {
 import { burndownChart } from './burndown';
 import { setWho } from './colors';
 import { changeSentence, compare, type PlayRecord, type Row } from './compare';
-import { button, el, primaryButton, setText } from './dom';
+import { button, el, prefersCalm, primaryButton, setText } from './dom';
 import { HINTS, isInUse, situationsOf, TOOL_GUIDE } from './hints';
 import { FrameClock } from './playback';
 import {
@@ -73,9 +73,10 @@ export function reviewScreen(
   const root = el('main', 'review');
   const caption = el('p', 'caption');
   caption.setAttribute('aria-live', 'polite');
-  const { chart, segments } = weekChart(review, (member, sight) =>
-    setText(caption, sentenceOf(member, sight, week)),
-  );
+  const { chart, segments } = weekChart(review, (member, sight) => {
+    setText(caption, sentenceOf(member, sight, week));
+    for (const [key, node] of segments) node.classList.toggle('picked', key === keyOf(member, sight));
+  });
   // 描き終えるまでは、帯を選べない。添えることばと混ざらないようにする
   chart.inert = true;
   const skip = button('最後まで描く', () => finish());
@@ -119,13 +120,20 @@ export function reviewScreen(
     );
     skip.hidden = true;
     after.hidden = false;
-    next.focus({ preventScroll: true });
+    // 「次へ」に飛ぶと、あいだの説明を読み飛ばしてしまう。はじめの見出しから読めるようにする
+    const first = after.querySelector('h2')!;
+    first.tabIndex = -1;
+    first.focus({ preventScroll: true });
   };
 
   let seconds = 0;
   const clock = new FrameClock();
   const frame = (now: number) => {
     if (isDone || !root.isConnected) return;
+    if (prefersCalm()) {
+      finish();
+      return;
+    }
     requestAnimationFrame(frame);
     seconds += clock.measure(now);
     const { hour, gap, paused, done } = drawAt(review.gaps, seconds);
@@ -209,6 +217,12 @@ function clueTable(review: WeekReview, guess: Guess, clues: WeekClues): HTMLElem
   return details;
 }
 
+/** その時刻にいちばん近い帯 */
+function nearestTo<T extends Span>(hour: number, spans: readonly T[]): T {
+  const gap = ({ from, to }: Span) => Math.max(from - hour, hour - to, 0);
+  return spans.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+}
+
 const keyOf = (member: MemberId, { from }: Span) => `${member}-${from}`;
 
 const sentenceOf = (member: MemberId, { since, reason }: Sight, week: Week) =>
@@ -262,7 +276,12 @@ function weekChart({ people, week }: WeekReview, onPick: (member: MemberId, sigh
     moves.setAttribute('aria-label', `${san(member)}の本当の動き。${spent.join('、')}`);
     moves.append(...activity.map((s) => place(el('i', s.kind), s)));
 
-    const sights = el('div', 'lane');
+    const sights = el('div', 'lane sights');
+    sights.addEventListener('click', ({ target, clientX }) => {
+      if (target !== sights || !sight.length) return;
+      const { left, width } = sights.getBoundingClientRect();
+      onPick(member, nearestTo(((clientX - left) / width) * WEEK_HOURS, sight));
+    });
     for (const s of sight) {
       const pick = () => onPick(member, s);
       const node = place(button('', pick), s);

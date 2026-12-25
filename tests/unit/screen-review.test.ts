@@ -341,7 +341,7 @@ describe('こういうときには、この場', () => {
 
 test('10日目まで進めた工場には、答え合わせも結果もそろう', () => {
   for (const state of PLAYED.slice(0, 40)) {
-    expect(() => playDay(state, { type: 'none' })).toThrow();
+    expect(() => playDay(state, { type: 'none' })).toThrow('10日間は終わりました');
     expect(state.history).toHaveLength(BALANCE.days);
     const total = addHidden(reviewWeek(state, 1).hidden, reviewWeek(state, 2).hidden);
     expect(QUESTION[longestCause(total)!]).toBeTruthy();

@@ -90,9 +90,14 @@ button:disabled {
   display: none !important;
 }
 
-button:focus-visible {
-  outline: 3px solid var(--self-run);
+/* 明るい床や紙の上でもはっきり見えるように、墨の色で囲む。濃いボタンとは、すき間で見分ける */
+:is(button, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+h2:focus-visible {
+  width: fit-content;
 }
 
 /* はじめの画面 */
@@ -751,11 +756,6 @@ section.voice-note h2 {
   cursor: pointer;
 }
 
-.tool-note summary:focus-visible {
-  outline: 3px solid var(--self-run);
-  outline-offset: 1px;
-}
-
 .tool-note p {
   margin-top: 0.125rem;
   padding-left: 0.875rem;
@@ -1175,6 +1175,19 @@ i.done {
 .lane .now {
   outline: 3px solid var(--self-run);
   outline-offset: 1px;
+}
+
+/* いま、ことばで説明している帯 */
+.lane .picked {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* 狭い画面では帯が細いので、帯のそばを押しても選べるようにする */
+.sights::before {
+  content: '';
+  position: absolute;
+  inset: -10px 0 -4px;
 }
 
 .caption {
