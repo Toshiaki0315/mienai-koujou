@@ -1,7 +1,7 @@
 // 昼の再生の台本を書く。1日ぶんの動きと合図を、時刻を付けて並べる（SPEC.md 7.4）。
 // 読む側は script.ts。
 
-import { BALANCE, forEachMember, MEMBERS, OWN_SPOT } from '../sim/balance';
+import { BALANCE, forEachMember, isHeardByAll, MEMBERS, OWN_SPOT } from '../sim/balance';
 import type { MemberId, RetroNote, SpotId } from '../sim/types';
 import {
   besideSeatOf,
@@ -41,7 +41,7 @@ import {
   type SlowSpan,
 } from './script';
 import { HELP_SECONDS, RETRO_SECONDS } from './playback';
-import { actionLabel, ELSEWHERE, retroWords, san, SPOT_NAME, TOOL_NAME } from './words';
+import { actionLabel, ELSEWHERE, rangeWords, retroWords, san, SPOT_NAME, TOOL_NAME } from './words';
 
 // 1時間の中での時刻。会のある時間、ふりかえりの時間、歩く時間、席にいる時間で分ける
 const MEETING = { gathered: 0.14, speakTo: 0.66, back: 0.79, ring: 0.79, fidgetTo: 0.99 };
@@ -323,7 +323,8 @@ class ScriptWriter {
           : tick + { meeting: MEETING, desk: DESK }[kind].ring;
       this.cues.push({ type: 'ring', from, to: from + RING_HOURS, member, spot });
       this.lampChanges.push({ at: from, member, spot });
-      this.record(tick, from, `${san(member)}が、${SPOT_NAME[spot]}のあんどんを鳴らした「${issue.text}」`);
+      const range = isHeardByAll(spot) ? '' : `（${rangeWords(spot).short}に聞こえる）`;
+      this.record(tick, from, `${san(member)}が、${SPOT_NAME[spot]}のあんどんを鳴らした${range}「${issue.text}」`);
     }
     for (const { member } of find(now.hour, 'lamp_off'))
       this.lampChanges.push({ at: this.solvedTime(tick), member, spot: null });

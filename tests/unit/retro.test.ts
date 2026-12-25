@@ -1,7 +1,7 @@
 // ふりかえりと、1日の朝にできる操作の数（SPEC.md 4.6）
 
 import { describe, expect, test } from 'vitest';
-import { createFactory, createGame, playDay } from '../../src/sim';
+import { createFactory, createGame, playDay, startNextTerm } from '../../src/sim';
 import { BALANCE, forEachMember, MEMBERS } from '../../src/sim/balance';
 import type { Hour } from '../../src/sim/hour';
 import { talkOver } from '../../src/sim/retro';
@@ -28,6 +28,7 @@ import {
   eventsOf,
   lastDay,
   NONE,
+  playActions,
   playDays,
   RETRO,
   SEEDS,
@@ -328,6 +329,11 @@ describe('ふりかえりで考えること', () => {
           ticks: log.ticks.map((t) => ({ ...t, events: t.events.filter(isMine) })),
         }));
         expect(talk({ ...before, history }, [me])).toEqual(opinion);
+        /** 本人の困りごとにも、本人の知らない印がある。ほかの人が何を知っているかと、うまく伝わらなかったわけ */
+        const blind = structuredClone({ ...before, history: [] });
+        for (const m of MEMBERS) if (m !== me) blind.members[m].knows = [];
+        for (const b of blind.blocks) Object.assign(b, { rung: !b.rung, overload: 'ignored', overlooked: true, notUpdated: true });
+        expect(talk({ ...blind, history }, [me])).toEqual(opinion);
         if (opinion.concern) said.add(opinion.concern);
       }
     expect(said).toContain('late_news');
@@ -379,6 +385,38 @@ describe('ふりかえりで考えること', () => {
     // 誰に届かなかったかも、どこに動かせばよいかも言わない
     const { issue, wish } = retroWords(after('sato', ['takahashi']));
     for (const name of [...Object.values(SPOT_NAME), 'さん']) expect(`${issue}${wish?.text}`).not.toContain(name);
+  });
+
+  test('あんどんの灯りを見て、すぐ助けが来たなら、届かなかったとは言わない。長く待ったなら言う', () => {
+    /** 3日目の14時台に鳴らし、hours 時間あとに、鈴木さんが来た */
+    const after = (hours: number | null) => {
+      const state = quietFriday([ANDON_NEARBY]);
+      addOpenBlock(state, 'sato', 'suzuki', { noticed: true, told: true });
+      state.history = structuredClone(state.history);
+      const at = (tick: number) => state.history[2 + Math.floor(tick / 8)]!.ticks[tick % 8]!.events;
+      const block = { blockId: 'sato-test', owner: 'sato' } as const;
+      at(4).push({ type: 'andon_rung', ...block, spot: 'line', interrupted: ['takahashi'] });
+      if (hours !== null)
+        at(4 + hours).push({ type: 'help_started', ...block, helper: 'suzuki', troubledSince: { day: 3, tick: 4 } });
+      return talk(state, ['sato']).concern;
+    };
+    const { lateHours } = BALANCE.retro;
+    expect([0, 1, lateHours - 1].map(after)).not.toContain('andon_unheard');
+    expect([lateHours, lateHours + 1, null].map(after)).toEqual(Array(3).fill('andon_unheard'));
+  });
+
+  test('続けて遊んでいれば、前の期の最後の金曜に出た課題も、まだ出ていないものより後にする', () => {
+    let hadOther = 0;
+    for (const seed of SEEDS.slice(0, 60)) {
+      const next = startNextTerm(playActions(seed, { 10: RETRO }, createFactory));
+      const last = next.earlier.at(-1)!.ticks.flatMap((t) => t.events).find((e) => e.type === 'retro_held')!;
+      const friday = untilFriday(next);
+      const { concern } = talk(friday, MEMBERS);
+      const forgot = talk({ ...friday, earlier: [] }, MEMBERS).concern;
+      if (forgot !== last.note.concern || concern === forgot) continue;
+      hadOther++;
+    }
+    expect(hadOther).toBeGreaterThan(5);
   });
 
   test('もう知っている困りごとの知らせでも、手を止めた回数に数える', () => {

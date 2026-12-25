@@ -56,13 +56,13 @@ export const MOOD_NAME: Readonly<Record<Mood, string>> = {
   bad: 'しんどい',
 };
 
-/** 場所のない場を、始めるときとやめるときのことば */
 /** そこで鳴らしたあんどんが、どこまで聞こえるか。short は、床の上のボタンに重ねる */
 export const rangeWords = (spot: SpotId): { short: string; long: string } =>
   isHeardByAll(spot)
     ? { short: '工場じゅう', long: '工場のどこにいても聞こえます' }
-    : { short: 'そばだけ', long: 'そこにいる人にだけ聞こえます' };
+    : { short: 'そばだけ', long: 'そこにいる人と、そこで開く会に集まった人にだけ伝わります' };
 
+/** 場所のない場を、始めるときとやめるときのことば */
 export const HABIT_VERB: Readonly<Record<HabitTool, { start: string; stop: string }>> = {
   standup: { start: '始める', stop: 'やめる' },
   evening: { start: '始める', stop: 'やめる' },

@@ -114,6 +114,8 @@ async function play({ width, height, calm, seed, plan }) {
     const expectTrue = async (what, expression) => {
       if (!(await run(expression))) problems.push(what);
     };
+    const expectHeading = (where) =>
+      expectTrue(`${where}で、キーボードの位置が見出しに移っていません`, `document.activeElement.matches('h1')`);
     /** 画面の出だしのことば。どこで止まったかを知る手がかりにする */
     const whereAmI = () =>
       run(`document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => '（読み取れません）');
@@ -141,8 +143,21 @@ async function play({ width, height, calm, seed, plan }) {
       await expectTrue('1期目に、週ごとの移り変わりが出ています', `!document.querySelector('.week-log')`);
 
       // 続けると、次の期も最後まで遊べる
-      await run(`press('この工場で続ける')`);
-      await expectTrue('次の期の始まりの画面が出ていません', `document.body.innerText.includes('第2期（第3週と第4週）が始まります')`);
+      const goOn = async () => {
+        await run(`press('この工場で続ける')`);
+        await expectTrue('次の期の始まりの画面が出ていません', `document.body.innerText.includes('第2期（第3週と第4週）が始まります')`);
+        await expectHeading('次の期の始まりの画面');
+      };
+      // 押し間違えても、同じ結果に戻れる
+      const before = await run('document.body.innerText');
+      for (const leave of [goOn, () => run(`press('別の工場で')`)]) {
+        await leave();
+        await expectHeading('始める前の画面');
+        await run(`press('結果に戻る')`);
+        await expectHeading('戻った結果の画面');
+        if ((await run('document.body.innerText')) !== before) problems.push('戻ったら、結果が変わっています');
+      }
+      await goOn();
       await fits('次の期の始まりの画面');
       await playTerm(2, {});
       await expectTrue('4週間の移り変わりが並んでいません', `document.querySelectorAll('.week-log li').length === 4`);
@@ -181,6 +196,7 @@ async function play({ width, height, calm, seed, plan }) {
           continue;
         }
         await run(`press('答え合わせへ')`);
+        if (!calm) await expectHeading('答え合わせ');
         // 動きを減らす設定なら、描くのを待たずに読み始められる
         if (calm) {
           await until('答え合わせ', () => run(`!document.querySelector('.after').hidden`));
@@ -199,6 +215,7 @@ async function play({ width, height, calm, seed, plan }) {
         await run(`press('${day === 5 ? `第${term * 2}週の月曜` : '結果'}')`);
       }
       await expectTrue('結果の画面が出ていません', `document.body.innerText.includes('10日間の結果')`);
+      await expectHeading('結果の画面');
       await fits('結果');
     };
     try {

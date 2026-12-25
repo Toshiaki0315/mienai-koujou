@@ -33,10 +33,10 @@ describe('どれだけ良くなったか', () => {
     );
   });
 
-  test('増えた週は、増えたとだけ言う。期の始まりなら、課題が起きた週だと添える', () => {
+  test('増えた週も、減った週と同じように率を言う。期の始まりなら、課題が起きた週だと添える', () => {
     const before = weekOf(10, 10);
-    expect(improvementSentence(before, weekOf(10, 20))).toMatch(/先週の1時間から2時間に増えました$/);
-    expect(improvementSentence(before, weekOf(10, 20, 3, 1))).toMatch(/増えました。新しい課題が起きた週です$/);
+    expect(improvementSentence(before, weekOf(10, 20))).toMatch(/先週の1時間から2時間に増えました。100%の増加です$/);
+    expect(improvementSentence(before, weekOf(10, 20, 3, 1))).toMatch(/100%の増加です。新しい課題が起きた週です$/);
     expect(improvementSentence(before, weekOf(10, 5, 3, 1))).toMatch(/50%の改善です$/);
   });
 
@@ -54,6 +54,13 @@ describe('どれだけ良くなったか', () => {
     [2, 1.6, '時間', '0.4時間減（20%）'],
     [1.6, 2, '時間', '0.4時間増（25%）'],
     [0, 3, '時間', '3時間増'],
+    // 先週が1時間に届かないときは、わずかな差が大きな率になるので、率を言わない
+    [0.3, 0.1, '時間', '0.2時間減'],
+    [0.9, 1.8, '時間', '0.9時間増'],
+    [1, 0.9, '時間', '0.1時間減（10%）'],
+    // 3倍を超えて増えたときも、率を言わない
+    [1.25, 32.5, '時間', '31.25時間増'],
+    [2, 6, '時間', '4時間増（200%）'],
     [11, 8, '件', '3件減（27%）'],
     [5, 5, '件', '同じ'],
   ] as const)('%s から %s%s は「%s」', (before, now, unit, said) => {
@@ -64,6 +71,39 @@ describe('どれだけ良くなったか', () => {
     const weeks = [weekOf(5, 25, 1, 1), weekOf(5, 50, 1, 2), weekOf(5, 40, 2, 1), weekOf(5, 10, 2, 2)];
     expect(journeySentence(weeks)).toBe('第1週の5時間から、第4週は2時間に減りました。60%の改善です');
   });
+});
+
+test('1件あたりの時間は0.1時間に丸め、ことばの率は、丸めて見せた数どうしで出す', () => {
+  const cases: [count: number, hours: number, shown: number][] = [
+    [20, 1, 0.1], [21, 1, 0], [3, 10, 3.3], [3, 5, 1.7], [8, 18, 2.3], [4, 0, 0],
+  ];
+  for (const [count, hours, shown] of cases) expect(hiddenPerTrouble(weekOf(count, hours))).toBe(shown);
+  // 見せているのは 1.7 と 1.3。もとの 1.667 と 1.333 なら 20% になり、読む人が確かめられない
+  expect(improvementSentence(weekOf(3, 5), weekOf(3, 4))).toMatch(/1.7時間から1.3時間に減りました。24%の改善です$/);
+  expect(improvementSentence(weekOf(10, 3), weekOf(10, 1))).toMatch(/0.3時間から0.1時間に減りました$/);
+  expect(journeySentence([weekOf(10, 3), weekOf(10, 8)])).toMatch(/0.8時間に増えました$/);
+});
+
+test('遊んだ記録から数えた、困りごとの数と見えなかった時間は、1時間ごとの記録と合う', () => {
+  let carried = 0;
+  for (const state of [FIRST, SECOND, ...SEEDS.slice(0, 30).map((seed) => play(createFactory(seed), {}))])
+    for (const week of [1, 2] as const) {
+      const from = (week - 1) * 5;
+      const ticks = state.history.slice(from, from + 5).flatMap((d) => d.ticks);
+      const hours = ticks.reduce((sum, t) => sum + t.hidden.length, 0);
+      // 始まった次の時間から、解けた時間までに、その週の1時間でもかかっているもの
+      const at = (m: { day: number; tick: number }) => (m.day - 1) * 8 + m.tick;
+      const open = state.blocks.filter(
+        ({ startedAt, solvedAt }) =>
+          startedAt && at(startedAt) + 1 < (from + 5) * 8 && (!solvedAt || at(solvedAt) >= from * 8),
+      );
+      if (week === 2) carried += open.filter((b) => b.startedAt!.day <= 5).length;
+      const review = reviewWeek(state, week);
+      expect([totalOf(review.hidden), review.troubles.length]).toEqual([hours, open.length]);
+      expect(hiddenPerTrouble(review)).toBeCloseTo(hours / open.length, 0);
+      expect(Math.abs(hiddenPerTrouble(review)! - hours / open.length)).toBeLessThanOrEqual(0.05 + 1e-9);
+    }
+  expect(carried).toBeGreaterThan(20);
 });
 
 describe('週の呼び方', () => {

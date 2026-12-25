@@ -1,21 +1,29 @@
 // 昼の画面に実態が漏れないことの見張り（SPEC.md 7.1）
 
 import { describe, expect, test } from 'vitest';
+import { createFactory, startNextTerm } from '../../src/sim';
 import { MEMBERS } from '../../src/sim/balance';
-import type { Activity, GameState, HiddenCause } from '../../src/sim/types';
+import type { Activity, GameState, HiddenCause, SpotId } from '../../src/sim/types';
 import { DAY_END } from '../../src/screen/playback';
 import { publicDay, publicMorning } from '../../src/screen/public-day';
 import { lampsAt } from '../../src/screen/script';
 import { writeScript } from '../../src/screen/write-script';
 import { assignIssues } from '../../src/screen/words';
 import { PLAYERS, playThrough } from '../acceptance/players';
-import { CROWDED, playActions, REAL_FACTORIES } from './helpers';
+import { CROWDED, playActions, REAL_FACTORIES, RETRO, SEEDS } from './helpers';
+import { play, REPAIR_AND_ANSWER } from './plays';
 
 const PLAYED = [PLAYERS.idle, PLAYERS.facilitator, PLAYERS.kanbanOnly, PLAYERS.everything].flatMap(
   (player) => [1, 2, 3, 4, 5].map((seed) => playThrough(player, seed)),
 ).concat(
   Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4, 5].map((seed) => playActions(seed, a))),
   REAL_FACTORIES,
+  // 同じ工場で続けた2期目
+  REAL_FACTORIES.slice(0, 20).map((state) => play(startNextTerm(state), REPAIR_AND_ANSWER)),
+);
+/** 続けて遊ぶ、まだ1日も進めていない月曜の朝。先週の記録と、引き継いだ信頼や通り道を持っている */
+const MONDAYS = SEEDS.slice(0, 40).map((seed) =>
+  startNextTerm(playActions(seed, { 6: { type: 'place', tool: 'chat' }, 10: RETRO }, createFactory)),
 );
 const DAYS = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -28,7 +36,7 @@ function scrambleReality(state: GameState): GameState {
     done: 'work',
     help: 'stuck',
   };
-  for (const log of fake.history) {
+  for (const log of [...fake.earlier, ...fake.history]) {
     log.overhead.kanban += 99;
     for (const tick of log.ticks) {
       for (const m of MEMBERS) {
@@ -54,6 +62,9 @@ function scrambleReality(state: GameState): GameState {
   for (const m of MEMBERS) {
     fake.members[m].trust = 1;
     fake.members[m].cardsDone = 0;
+    fake.members[m].habits = ['meeting' satisfies SpotId];
+    fake.members[m].knows = ['x'];
+    fake.members[m].cardHours = [1, 1, 1];
   }
   for (const b of fake.blocks) Object.assign(b, { status: 'open', stuckHours: 9, startedAt: null, noticedAt: null, rung: true, lamps: ['lab'], overload: 'unheard' });
   for (const board of fake.tools.kanban) board.freshness = 0.2;
@@ -61,13 +72,21 @@ function scrambleReality(state: GameState): GameState {
   return fake;
 }
 
+/** 文字列で読み込んだ、画面のもとのファイル */
+const SCREEN_FILES = import.meta.glob<string>('../../src/screen/*.ts', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
 describe('昼の画面に渡すもの', () => {
   test('実態だけを書き換えても、朝、昼、夕方の画面は何ひとつ変わらない', () => {
     for (const state of PLAYED)
       for (const day of DAYS)
         expect(publicDay(scrambleReality(state), day)).toEqual(publicDay(state, day));
-    for (const state of PLAYED)
+    for (const state of [...PLAYED, ...MONDAYS])
       expect(publicMorning(scrambleReality(state))).toEqual(publicMorning(state));
+    expect(MONDAYS.every((state) => publicMorning(state).lastRetro)).toBe(true);
   });
 
   test('あんどんの灯りは、鳴らした困りごとが片付くまで、毎日の朝と夕方でつながっている', () => {
@@ -97,11 +116,7 @@ describe('昼の画面に渡すもの', () => {
   });
 
   test('朝、昼、夕方の画面のうち、シミュレーションの記録を読むのは public-day.ts だけ', () => {
-    const files = import.meta.glob<string>('../../src/screen/*.ts', {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    });
+    const files = SCREEN_FILES;
     // Mood は、本人が貼った顔。実態ではないので、朝の画面に出してよい
     // ChallengeId は、遊ぶ前に知らせる課題の名前。2週目の出来事（Incident）は、起きるまで見せないので入れない
     // RetroNote と ConcernId は、ふりかえりで話に出たこと
@@ -115,6 +130,8 @@ describe('昼の画面に渡すもの', () => {
     for (const [path, source] of Object.entries(files)) {
       if (path.endsWith('/public-day.ts') || revealing.test(path)) continue;
       expect(source, path).not.toMatch(/from '\.\/(review|result|bars|burndown|hints|compare|trace|weekly)/);
+      // 見張りをすり抜ける読み込み方（その場で読む、まとめて読む、読んだものをそのまま渡す）を使わない
+      expect(source, path).not.toMatch(/\bimport\s*\(|import\s+\*|export\s[^;]*\sfrom\s+'|\brequire\s*\(/);
       for (const [, names, from] of source.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {
         if (!from!.includes('/sim')) continue;
         expect(['../sim/types', '../sim/balance'], path).toContain(from);
@@ -125,6 +142,19 @@ describe('昼の画面に渡すもの', () => {
       }
     }
   });
+});
+
+test('main.ts が昼の画面に渡すのは、public-day.ts を通したものだけ', () => {
+  const [main] = Object.values(
+    import.meta.glob<string>('../../src/main.ts', { query: '?raw', import: 'default', eager: true }),
+  );
+  const calls = [...main!.matchAll(/\bscreen\.(\w+)(\([^()]*(?:\([^()]*\))?)?/g)].map(([, name, args]) => ({ name, args }));
+  const given = calls.filter((c) => c.name !== 'root');
+  expect(given.map((c) => c.name)).toEqual(['showMorning', 'playDay', 'showEvening']);
+  for (const { name, args } of given) expect(args, name).toMatch(/^\((publicMorning\(state\)|publicDay\(state, day\))/);
+  // 昼に確かめたときに返すのも、確かめた相手の報告と、昼の様子だけ
+  expect(main).toContain('return { view: publicDay(state, day), report: checked.report };');
+  expect(main).not.toMatch(/\bimport\s*\(|import\s+\*/);
 });
 
 test('詰まりの内容は、組ごとに上から順に使い、同じ工場で重ならない', () => {

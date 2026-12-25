@@ -109,8 +109,9 @@ export function toolList(tools: PublicTools, lamps: readonly Lamp[]): HTMLElemen
   const placed = TOOLS.flatMap(({ id }) => {
     if (isSpotTool(id)) {
       const places = tools[id].map((spot) => {
-        const lit = id === 'andon' && litBy(lamps, spot);
-        return lit ? `${SPOT_NAME[spot]}：${lit}` : SPOT_NAME[spot];
+        if (id !== 'andon') return SPOT_NAME[spot];
+        const lit = litBy(lamps, spot);
+        return `${SPOT_NAME[spot]}：${rangeWords(spot).short}に聞こえる${lit && `。${lit}`}`;
       });
       return places.length ? [`${TOOL_NAME[id]}（${places.join('、')}）`] : [];
     }

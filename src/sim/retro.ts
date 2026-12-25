@@ -53,6 +53,17 @@ const wantsPlace = ({ isTalkative }: Speaker) =>
 const myTroubles = (speaker: Speaker) =>
   find(speaker, 'noticed').filter((e) => e.owner === speaker.me && isRecent(speaker, e.at));
 
+/** 自分の困りごとで、from から、助けが来るか解けるまで待った時間。まだなら、今まで */
+function waitedSince({ past, hour }: Speaker, blockId: string, from: Moment): number {
+  const end = past.find(
+    (e) =>
+      (e.type === 'help_started' || e.type === 'solved') &&
+      e.blockId === blockId &&
+      hourOf(e.at) >= hourOf(from),
+  );
+  return hourOf(end?.at ?? hour.now) - hourOf(from);
+}
+
 /** 歩いた時間に、前を通った場所と、その日。助け合いやふりかえりで歩かなかった時間は、数えない */
 function recentWalks({ hour, me }: Speaker) {
   const { factory } = hour.state;
@@ -111,7 +122,8 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
   },
 
   /**
-   * 部署の中か会議室のあんどんを鳴らしたのに、聞きたい相手が顔を上げなかった。
+   * 部署の中か会議室のあんどんを鳴らしたのに、聞きたい相手が顔を上げず、助けも長く来なかった。
+   * 灯りを見て早く来てくれたなら、届いたと感じる。顔は上げたのに来られなかったなら、届かなかったのではない。
    * 全員に聞こえるあんどんがあるか、鳴らしたものをもう動かしたなら、言わない
    */
   andon_unheard(speaker) {
@@ -122,7 +134,9 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
         owner === speaker.me &&
         isRecent(speaker, at) &&
         spots.includes(spot) &&
-        !interrupted.includes(blocks.find((b) => b.id === blockId)!.needs),
+        // 誰に聞きたいかは、困っている本人が知っている
+        !interrupted.includes(blocks.find((b) => b.id === blockId)!.needs) &&
+        waitedSince(speaker, blockId, at) >= RULES.lateHours,
     );
     return isUnheard && !spots.some(isHeardByAll)
       ? { wishes: [{ tool: 'andon', how: 'move' }] }
@@ -157,11 +171,9 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
 
   /** 困ってから、助けが来るまで長かった */
   long_wait(speaker) {
-    const ends = speaker.past.filter((e) => e.type === 'help_started' || e.type === 'solved');
-    const isLong = myTroubles(speaker).some(({ blockId, at }) => {
-      const end = ends.find((e) => e.blockId === blockId)?.at ?? speaker.hour.now;
-      return hourOf(end) - hourOf(at) >= RULES.lateHours;
-    });
+    const isLong = myTroubles(speaker).some(
+      ({ blockId, at }) => waitedSince(speaker, blockId, at) >= RULES.lateHours,
+    );
     return isLong
       ? { wishes: [...wantsPlace(speaker), ...start(speaker.isTalkative ? 'andon' : 'chat')] }
       : null;
@@ -249,14 +261,18 @@ function mostCommon<T, K>(list: readonly T[], keyOf: (item: T) => K): K {
  * 集まった全員で、課題と、導入したい場を1つずつ考える。
  * 1人が1つずつ、いちばん気になっていることを出し、いちばん多くの人が挙げたものを選ぶ。
  * 言い出せるかは、会議室で開く会の正直さで決まる。1人ずつ順に聞くので、口に出しやすさは掛けない。
- * 前のふりかえりで出た課題より、まだ出ていないものを先にする
+ * 前のふりかえりで出た課題より、まだ出ていないものを先にする。続けて遊んでいれば、前の期の最後の金曜も覚えている
  */
 export function talkOver(hour: Hour, present: readonly MemberId[]): RetroNote {
   const { state, rng, now } = hour;
   const past = [...hour.history, { day: now.day, ticks: hour.ticks }].flatMap(({ day, ticks }) =>
     ticks.flatMap(({ events }, tick) => events.map((e) => ({ ...e, at: { day, tick } }))),
   );
-  const known = new Set(past.flatMap((e) => (e.type === 'retro_held' ? [e.note.concern] : [])));
+  const known = new Set(
+    [...state.earlier.flatMap((d) => d.ticks.flatMap((t) => t.events)), ...past].flatMap((e) =>
+      e.type === 'retro_held' ? [e.note.concern] : [],
+    ),
+  );
   const isNew = (o: Opinion) => !known.has(o.concern);
   const opinions = present
     .filter((m) => chance(rng, honestyAt('meeting', state.members[m].trust)))

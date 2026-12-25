@@ -5,7 +5,7 @@ import type { GameState } from './sim/types';
 import { challengeCard } from './screen/briefing';
 import { weekClues, type Guess } from './screen/clues';
 import { playRecord, type PlayRecord } from './screen/compare';
-import { el, primaryButton } from './screen/dom';
+import { button, el, primaryButton } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
 import { resultScreen } from './screen/result-screen';
@@ -19,20 +19,36 @@ import { weekdayOf, weekName } from './screen/words';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const screen = new GameScreen();
 
-/** 画面を入れ替えて、上から見せる */
+/**
+ * 画面を入れ替えて、上から見せる。押したボタンは消えるので、キーボードの位置は見出しに移す。
+ * 「次へ」に飛ぶと、あいだの説明を読み飛ばしてしまう。朝の画面は、このあと自分で始めるボタンに移す
+ */
 function show(node: HTMLElement): void {
+  const isFirst = !app.hasChildNodes();
   app.replaceChildren(node);
   scrollTo(0, 0);
+  const heading = node.querySelector('h1');
+  if (isFirst || !heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+/** 始めるボタン。結果の画面から来たなら、押し間違えても戻れるようにする */
+function startButtons(onStart: () => void, onBack: (() => void) | null): HTMLElement {
+  const buttons = el('div', 'buttons');
+  buttons.append(primaryButton('月曜の朝から始める', onStart));
+  if (onBack) buttons.append(button('結果に戻る', onBack));
+  return buttons;
 }
 
 /** 工場の課題を読んでから始める画面 */
-function showStart(seed: number): void {
+function showStart(seed: number, onBack: (() => void) | null = null): void {
   const state = createFactory(seed);
   const main = el('main', 'start');
-  const start = primaryButton('月曜の朝から始める', () => {
+  const start = () => {
     prepareSound();
     play(state);
-  });
+  };
   main.append(
     el('h1', '', '見えない工場（仮題）'),
     el(
@@ -46,17 +62,16 @@ function showStart(seed: number): void {
       `あなたは進行役です。作業も、命令もできません。できるのは、かんばんや朝会のような「場」を置くことだけです。1日の朝に、${BALANCE.morningLimit}つまで変えられます。`,
     ),
     challengeCard(state.factory.challenge, state.term),
-    start,
+    startButtons(start, onBack),
     el('p', 'seed', `工場の番号：${seed}`),
   );
   show(main);
 }
 
 /** 同じ工場で続けるときの、次の2週間が始まる前の画面。terms は、これまでの期の記録 */
-function showNextTerm(state: GameState, terms: readonly TermRecord[]): void {
+function showNextTerm(state: GameState, terms: readonly TermRecord[], onBack: () => void): void {
   const { seed, term, factory } = state;
   const main = el('main', 'start');
-  const start = primaryButton('月曜の朝から始める', () => play(state, terms));
   main.append(
     el('h1', '', `第${term}期（${weekName(term, 1)}と${weekName(term, 2)}）が始まります`),
     el(
@@ -68,7 +83,7 @@ function showNextTerm(state: GameState, terms: readonly TermRecord[]): void {
       ? []
       : [el('p', '', '前の期に置いた場は、そのまま残っています。でも、工場の様子は少し変わりました。')]),
     challengeCard(factory.challenge, term),
-    start,
+    startButtons(() => play(state, terms), onBack),
     el('p', 'seed', `工場の番号：${seed}`),
   );
   show(main);
@@ -138,13 +153,13 @@ function play(
     }
     const second = reviewWeek(state, 2);
     const terms = [...before, termRecord(state)];
-    const result = () =>
+    const result = (): void =>
       show(
         resultScreen(seed, getResult(state), { guesses, terms }, {
-          onContinue: () => showNextTerm(startNextTerm(state), terms),
+          onContinue: () => showNextTerm(startNextTerm(state), terms, result),
           onSameFactory: () => play(start, before, playRecord(state, 2)),
           // 課題が変わるので、はじめの画面から始める
-          onOtherFactory: () => showStart(pickSeed(seed)),
+          onOtherFactory: () => showStart(pickSeed(seed), result),
         }),
       );
     show(reviewScreen(second, contextOf(2), first, '結果を見る', result));

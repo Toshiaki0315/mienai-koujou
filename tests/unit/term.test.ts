@@ -1,7 +1,7 @@
 // 同じ工場で続ける、次の2週間（SPEC.md 4.10、7.3、7.7、7.8）
 
 import { describe, expect, test } from 'vitest';
-import { createFactory, createGame, playDay, startNextTerm } from '../../src/sim';
+import { checkMember, createFactory, createGame, playDay, startNextTerm } from '../../src/sim';
 import { BALANCE, MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import { everyoneSpot } from '../../src/sim/factory';
 import { createRng } from '../../src/sim/rng';
@@ -102,7 +102,42 @@ describe('次の期に引き継ぐもの', () => {
   });
 });
 
+test('前の期の終わりに確かめられたことを、覚えている。2日のうちにまた確かめると、監視と受け取られる', () => {
+  const { watchedTrust } = BALANCE.check;
+  /** 前の期の day 日目に鈴木さんを確かめ、次の期の1日目に member を確かめたときの、信頼の変わり方 */
+  const changeOf = (day: number, member: 'suzuki' | 'ito') => {
+    let state = createGame(1);
+    while (state.day <= BALANCE.days) {
+      state = playDay(state, NONE);
+      if (state.day === day + 1) state = checkMember(state, 'suzuki', 3).state;
+    }
+    const monday = playDay(startNextTerm(state), NONE);
+    return checkMember(monday, member, 3).state.members[member].trust - monday.members[member].trust;
+  };
+  expect(changeOf(10, 'suzuki')).toBe(watchedTrust);
+  expect(changeOf(9, 'suzuki')).toBe(watchedTrust);
+  expect(changeOf(8, 'suzuki')).toBe(0);
+  expect(changeOf(10, 'ito')).toBe(0);
+});
+
 describe('次の期の課題', () => {
+  test('どの課題と出来事も、同じくらい起きる。1つに偏らない', () => {
+    const third = NEXT.slice(0, 100).map((s) => startNextTerm(play(s, REPAIR_AND_ANSWER)));
+    for (const starts of [NEXT, third]) {
+      const { term } = starts[0]!;
+      const shareOf = (name: string, of: (s: GameState) => string | undefined) =>
+        expect(starts.filter((s) => of(s) === name).length / starts.length, `第${term}期の ${name}`);
+      for (const name of ['unread', 'scattered', 'noisy', 'quiet']) {
+        shareOf(name, (s) => s.factory.challenge).toBeGreaterThan(0.12);
+        shareOf(name, (s) => s.factory.challenge).toBeLessThan(0.38);
+      }
+      for (const name of ['detour', 'trip', 'novelty']) {
+        shareOf(name, (s) => s.factory.incident?.type).toBeGreaterThan(0.22);
+        shareOf(name, (s) => s.factory.incident?.type).toBeLessThan(0.45);
+      }
+    }
+  });
+
   test('どの課題も、そのとおりの様子で始まる。前の期と同じ課題は続かない', () => {
     const seen = new Set<string>();
     NEXT.forEach((next, i) => {

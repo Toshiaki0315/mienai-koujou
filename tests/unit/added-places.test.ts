@@ -76,11 +76,17 @@ describe('あとから足した場', () => {
   });
 
   test('朝会に足すあんどんは、部署の中より、みんなが通る場所のほうがずっと効く', () => {
-    const rate = (spot: (state: GameState) => SpotId) =>
-      onTime({ 1: STANDUP, 2: (state) => ({ type: 'place', tool: 'andon', spot: spot(state) }) });
-    const loud = rate((state) => busiestOn(state, 1));
-    expectNear(loud, 0.38, '人がよく通る場所');
-    expect(rate(() => 'line')).toBeLessThanOrEqual(loud - 0.25);
+    const rate = (name: string, spot: (state: GameState) => SpotId, measured: number, cards: number) =>
+      expectRow(
+        `朝会とあんどん、${name}`,
+        { 1: STANDUP, 2: (state) => ({ type: 'place', tool: 'andon', spot: spot(state) }) },
+        measured,
+        cards,
+      );
+    const loud = rate('人がよく通る場所', (state) => busiestOn(state, 1), 0.36, 17.15);
+    expect(rate('製造ライン脇', () => 'line', 0.04, 15.3)).toBeLessThanOrEqual(loud - 0.25);
+    // 会議室では、朝会で集まった全員が灯りを見る。それでも、鳴らしに行ける人がめったにいない
+    expect(rate('会議室', () => 'meeting', 0.025, 15.05)).toBeLessThanOrEqual(loud - 0.25);
   });
 
   test('朝会で言い出せなかった人も、同じ日にあんどんなら鳴らせる', () => {

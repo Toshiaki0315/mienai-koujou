@@ -32,8 +32,13 @@ export function checkMember(
     throw new Error('出張中の人は、近くで確かめられません');
 
   const { hours, watchedWithinDays, watchedTrust } = BALANCE.check;
-  const feelsWatched = state.history.some(
-    (log) => log.check?.member === member && today.day - log.day <= watchedWithinDays,
+  // 続けて遊んでいれば、前の期の終わりに確かめられたことも覚えている
+  const past = [
+    ...state.earlier.map(({ day, check }) => ({ day: day - BALANCE.days, check })),
+    ...state.history,
+  ];
+  const feelsWatched = past.some(
+    ({ day, check }) => check?.member === member && today.day - day <= watchedWithinDays,
   );
   const next = { ...state.members[member] };
   next.debt += hours;

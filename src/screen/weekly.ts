@@ -40,13 +40,28 @@ export function changeLabel(before: number, now: number, unit = '時間'): strin
   const change = Number((now - before).toFixed(2));
   if (!change) return '同じ';
   const size = `${Math.abs(change)}${unit}${change < 0 ? '減' : '増'}`;
-  return before > 0 ? `${size}（${percentOf(before, now)}%）` : size;
+  const percent = percentOf(before, now);
+  return percent === null ? size : `${size}（${percent}%）`;
 }
 
-const percentOf = (before: number, now: number) => Math.round((Math.abs(now - before) / before) * 100);
+/** 率を添えるのは、前の週がこの時間（件数なら、この件数）以上のとき。0.3時間が0.1時間になっただけで、67%と読ませないため */
+const RATE_FROM = 1;
+/** これを超える率は言わない。2500%と言われても、どれだけのことかわからないため */
+const RATE_UP_TO = 200;
 
-const verdict = (before: number, now: number) =>
-  now < before ? `減りました。${percentOf(before, now)}%の改善です` : '増えました';
+/** 増え減りの率。言わないほうがよければ null */
+function percentOf(before: number, now: number): number | null {
+  if (before < RATE_FROM) return null;
+  const percent = Math.round((Math.abs(now - before) / before) * 100);
+  return percent > RATE_UP_TO ? null : percent;
+}
+
+/** 減ったときも増えたときも、同じように率を言う */
+function verdict(before: number, now: number): string {
+  const [moved, name] = now < before ? ['減りました', '改善'] : ['増えました', '増加'];
+  const percent = percentOf(before, now);
+  return percent === null ? moved : `${moved}。${percent}%の${name}です`;
+}
 
 /** どれだけ良くなったかを、ひとことで */
 export function improvementSentence(before: WeekReview, now: WeekReview): string {
@@ -103,7 +118,11 @@ export function weekChange(before: WeekReview, now: WeekReview): HTMLElement {
     el('h2', '', '先週からの変化'),
     el('p', '', improvementSentence(before, now)),
     table,
-    el('p', 'note', '困りごとの数は週によって違うので、1件あたりの時間で比べます'),
+    el(
+      'p',
+      'note',
+      `困りごとの数は週によって違うので、1件あたりの時間で比べます${now.week === 1 ? `。${weekName(before.term, before.week)}は前の期の最後の週で、${weekName(now.term, now.week)}からは、仕事も課題も新しくなっています` : ''}`,
+    ),
   );
   return node;
 }
@@ -139,7 +158,9 @@ export function weekLog(terms: readonly TermRecord[]): HTMLElement {
       const { title } = challengeWords(challenge, term);
       const event =
         review.week === 1
-          ? `課題「${title}」${term === 1 ? 'を抱えて始まった週' : 'が起きた週'}`
+          ? term === 1
+            ? `課題「${title}」を抱えて始まった週`
+            : `第${term}期の始まり。課題「${title}」が起きた週`
           : `課題は${isSolved ? '解決' : '残った'}　ランク${rank}`;
       item.append(el('b', '', weekName(term, review.week)), bar, change, el('p', 'note', event));
       return item;
@@ -157,6 +178,11 @@ export function weekLog(terms: readonly TermRecord[]): HTMLElement {
     el('h2', '', '週ごとの移り変わり'),
     el('p', '', `困りごと1件あたりの、見えなかった時間。${journeySentence(weeks)}`),
     listOf(items.slice(0, RECENT_WEEKS)),
+    el(
+      'p',
+      'note',
+      '期の始まりの週は、前の期の最後の週と比べています。仕事も課題も新しくなるので、増えやすい週です',
+    ),
   );
   const older = items.slice(RECENT_WEEKS);
   if (older.length) {
