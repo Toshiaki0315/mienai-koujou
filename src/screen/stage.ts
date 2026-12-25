@@ -34,6 +34,8 @@ export class Stage {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly bubbles = el('div', 'bubbles');
   private readonly spots = el('div', 'spots');
+  /** 一覧で触れている場所か、動かす場が今ある場所 */
+  private readonly mark = el('i', 'spot-mark');
   private readonly people = el('div', 'people');
   private readonly personButtons: Record<MemberId, HTMLButtonElement>;
   private readonly canvas = el('canvas');
@@ -51,7 +53,8 @@ export class Stage {
     };
     this.personButtons = forEachMember(personButton);
     this.people.hidden = true;
-    this.view.append(this.canvas, this.labels, this.people, this.spots, this.bubbles);
+    this.mark.hidden = true;
+    this.view.append(this.canvas, this.labels, this.people, this.mark, this.spots, this.bubbles);
     this.root.append(this.view);
     new ResizeObserver(() => {
       this.floor.resize(this.root.clientWidth);
@@ -109,6 +112,25 @@ export class Stage {
         return node;
       }),
     );
+  }
+
+  /** 置いてある場を、床の上で押せるようにする。押すと、一覧のその行へ移る */
+  showPlaced(spots: readonly { spot: SpotId; name: string }[], onPick: (spot: SpotId) => void): void {
+    this.spots.replaceChildren(
+      ...spots.map(({ spot, name: placed }) => {
+        const node = button('', () => onPick(spot));
+        node.className = 'placed-here';
+        place(node, SPOT[spot]);
+        node.setAttribute('aria-label', `${SPOT_NAME[spot]}の${placed}を、一覧で選ぶ`);
+        return node;
+      }),
+    );
+  }
+
+  /** 1か所を枠で示す。null なら消す */
+  markSpot(spot: SpotId | null): void {
+    this.mark.hidden = spot === null;
+    if (spot) place(this.mark, SPOT[spot]);
   }
 
   private toPixels({ x, y }: Point): Point {

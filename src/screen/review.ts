@@ -16,6 +16,7 @@ import type {
   Overload,
 } from '../sim/types';
 import { publicDay, type PublicTools } from './public-day';
+import { hourAfter, traceOf, type Step } from './trace';
 import { assignIssues, weekOf, type Issue } from './words';
 
 export type Week = 1 | 2;
@@ -66,6 +67,8 @@ export interface Trouble {
   reason: Reason | null;
   /** この週のうちにどう終わったか */
   end: 'help' | 'alone' | 'open';
+  /** 止まってから、解ける人に届き、解けるまで。先週からの分も含む */
+  steps: Step[];
 }
 
 /** 残りの仕事の減り方。始まる前から、その週の終わりまで */
@@ -161,10 +164,6 @@ function spansOf<T>(cells: readonly (T | null)[]): (Span & { kind: T })[] {
   return spans;
 }
 
-/** 詰まりは時間の終わりに起きるので、止まって過ごすのは次の時間から */
-const hourAfter = ({ day, tick }: Moment): Moment =>
-  tick + 1 < BALANCE.ticksPerDay ? { day, tick: tick + 1 } : { day: day + 1, tick: 0 };
-
 /**
  * 予定では、1日の余裕をみて、最後の日の前の夕方までに終える。
  * 10日ちょうどで終える線にすると、あとで間に合わなくなる進め方でも、1週目は予定より先に見えてしまう
@@ -222,6 +221,7 @@ export function reviewWeek(state: GameState, week: Week): WeekReview {
         hiddenHours: seenHidden.length,
         reason: mainReason(seenHidden),
         end: solvedThisWeek ? block.solvedBy! : 'open',
+        steps: traceOf(state, block, logs.at(-1)!.day),
       });
     }
     return {

@@ -1,7 +1,7 @@
 // 床の横に出す欄。場の一覧、かんばんの札、今日の記録
 
 import { BALANCE, isSpotTool, MEMBERS } from '../sim/balance';
-import type { MemberId, MorningAction, SpotTool, ToolId } from '../sim/types';
+import type { MemberId, MorningAction, SpotId, SpotTool, ToolId } from '../sim/types';
 import { setWho } from './colors';
 import { button, el } from './dom';
 import type { BoardView } from './evening';
@@ -18,14 +18,53 @@ import {
   TOOL_NAME,
 } from './words';
 
-const TOOLS: readonly { id: ToolId; note: string }[] = [
-  { id: 'kanban', note: '全員の札を貼るボード。前にいる人が書き、見ます' },
-  { id: 'andon', note: '困った人が鳴らすと、みんなに聞こえます' },
-  { id: 'standup', note: '毎朝9時台に、全員で集まって話します' },
-  { id: 'evening', note: '毎日16時台に、全員で集まって話します' },
-  { id: 'chat', note: 'どこにいても、困りごとを書き込めます' },
-  { id: 'progress', note: '予定と今の進みを、各自が席で書きます' },
-  { id: 'retro', note: '今日の17時台に、全員で進め方を話し合います。次の朝から、変えられる数が1つ増えます' },
+/**
+ * 場ごとの説明。note はひとことで、how と cost は押すと開く。
+ * 仕組みと手間だけを伝える。使いすぎると何が起きるかは、遊んで気づいてもらい、答え合わせで振り返る
+ */
+const TOOLS: readonly { id: ToolId; note: string; how: string; cost: string }[] = [
+  {
+    id: 'kanban',
+    note: '全員の札を貼るボード',
+    how: '前に来た人が、自分の札を書き、ほかの人の札を見ます',
+    cost: '毎日、札を書き直す時間がかかります。動かした日は、探す時間もかかります',
+  },
+  {
+    id: 'andon',
+    note: '鳴らすと、みんなに聞こえる',
+    how: '困った人が、そばにいるときに鳴らします',
+    cost: '鳴るたびに、気づいた人の手が止まります。動かした日は、探す時間もかかります',
+  },
+  {
+    id: 'standup',
+    note: '毎朝9時台に、集まって話す',
+    how: 'かんばんがあれば、先に置いた1枚の前で開きます。なければ会議室で開きます',
+    cost: '毎朝、全員の手が止まります。集まる場所が遠い人ほど、長くかかります',
+  },
+  {
+    id: 'evening',
+    note: '毎日16時台に、集まって話す',
+    how: '開く場所は、朝会と同じ決まりです',
+    cost: '毎日、全員の手が止まります。集まる場所が遠い人ほど、長くかかります',
+  },
+  {
+    id: 'chat',
+    note: '席から、困りごとを書き込める',
+    how: '声に出さずに書けて、離れた場所でも読めます',
+    cost: '書き込みに気づくと、手が止まります。毎日、流れを追う時間もかかります',
+  },
+  {
+    id: 'progress',
+    note: '予定と今の進みを、各自が書く表',
+    how: '自分の席で付けます。ほかの人に見せるものではありません',
+    cost: '毎日、表を付ける時間がかかります',
+  },
+  {
+    id: 'retro',
+    note: '次の朝から、1つ多く変えられる',
+    how: '今日の17時台に、会議室で進め方を話し合います',
+    cost: '全員の手が、1時間止まります',
+  },
 ];
 
 /** 場所を選ばない場が、いつどこにあるか */
@@ -70,10 +109,29 @@ export interface Chooser {
   /** まだ操作を足せるか */
   hasRoom: boolean;
   onChoose(pick: Pick): void;
+  /** 場所の行に触れているあいだ、床の上のその場所を示す。離れたら null */
+  onPoint(spot: SpotId | null): void;
 }
 
-/** 朝に見せる、場ごとの操作。できない操作のボタンは出さない */
-export function toolChooser({ tools, chosen, picking, hasRoom, onChoose }: Chooser): HTMLElement {
+/** 朝に見せる、場ごとの操作。置いてある場と、これから足せる場に分ける。できない操作のボタンは出さない */
+export function toolChooser(chooser: Chooser): HTMLElement {
+  const { tools } = chooser;
+  const isPlaced = ({ id }: { id: ToolId }) => (isSpotTool(id) ? tools[id].length > 0 : tools[id]);
+  const root = el('div', 'tool-groups');
+  const group = (title: string, members: typeof TOOLS) => {
+    const list = el('ul', 'tools');
+    list.append(...members.map((tool) => toolItem(tool, chooser)));
+    root.append(el('h3', '', title), members.length ? list : el('p', 'note', 'まだ何も置いていません'));
+  };
+  group('置いてある場', TOOLS.filter(isPlaced));
+  group('追加できる場', TOOLS.filter((tool) => !isPlaced(tool)));
+  return root;
+}
+
+function toolItem(
+  { id, note, how, cost }: (typeof TOOLS)[number],
+  { tools, chosen, picking, hasRoom, onChoose, onPoint }: Chooser,
+): HTMLElement {
   const verbButton = (pick: Pick) => {
     const { tool, verb, from } = pick;
     const label = isSpotTool(tool) || tool === 'retro'
@@ -86,38 +144,52 @@ export function toolChooser({ tools, chosen, picking, hasRoom, onChoose }: Choos
     node.disabled = !hasRoom;
     return node;
   };
-  const verbs = (picks: readonly Pick[]) => {
+  /** 操作のボタン。今朝変えたばかりで何もできなければ、そのことを書く */
+  const verbs = (picks: readonly Pick[], changed = '') => {
     const node = el('div', 'verbs');
     node.append(...picks.map(verbButton));
+    if (!picks.length && changed) node.append(el('small', '', changed));
     return node;
   };
 
-  const list = el('ul', 'tools');
-  for (const { id, note } of TOOLS) {
-    const item = el('li');
-    const name = el('p', 'tool-name');
-    name.append(el('b', '', TOOL_NAME[id]));
-    if (!isSpotTool(id) && tools[id]) name.append(el('span', '', whenAndWhere(tools, id)));
-    const picks = picksFor(tools, id, chosen);
-    item.append(name, verbs(picks.filter((p) => !p.from)), el('p', 'note', note));
-    if (isSpotTool(id))
-      for (const spot of tools[id]) {
-        const mine = picks.filter((p) => p.from === spot);
-        const where = el('p', 'placed', SPOT_NAME[spot]);
-        if (!mine.length) where.append(el('small', '', '今朝置きます'));
-        item.append(where, verbs(mine));
-      }
-    list.append(item);
+  const picks = picksFor(tools, id, chosen);
+  const name = el('p', 'tool-name');
+  name.append(el('b', '', TOOL_NAME[id]));
+  const about = el('details', 'tool-note');
+  about.append(el('summary', '', note), el('p', '', how), el('p', '', `手間：${cost}`));
+  const item = el('li');
+  if (!isSpotTool(id)) {
+    if (tools[id]) name.append(el('span', '', whenAndWhere(tools, id)));
+    const changed = id === 'retro' ? '今日だけ' : tools[id] ? '今朝から' : '今朝でやめます';
+    item.append(name, verbs(picks, changed), about);
+    return item;
   }
-  return list;
+
+  item.append(name, verbs(picks.filter((p) => !p.from)), about);
+  for (const spot of tools[id]) {
+    const row = el('div', 'placed');
+    // 床の上の場を押したときに、ここへ移れるようにする
+    row.dataset.spot = spot;
+    row.tabIndex = -1;
+    row.append(el('span', '', SPOT_NAME[spot]), verbs(picks.filter((p) => p.from === spot), '今朝置きます'));
+    for (const type of ['pointerenter', 'focusin']) row.addEventListener(type, () => onPoint(spot));
+    for (const type of ['pointerleave', 'focusout']) row.addEventListener(type, () => onPoint(null));
+    item.append(row);
+  }
+  return item;
 }
 
-/** ボードごとの札。更新から時間がたった札ほど、色あせて見せる */
-export function boardSections(boards: readonly BoardView[]): HTMLElement[] {
+/**
+ * ボードごとの札。更新から時間がたった札ほど、色あせて見せる。
+ * isBrief なら、まだ誰も書いていないボードを1行にまとめる
+ */
+export function boardSections(boards: readonly BoardView[], isBrief: boolean): HTMLElement[] {
   return boards.map(({ spot, cards, fades }) => {
+    const title = boards.length > 1 ? `かんばん（${SPOT_NAME[spot]}）` : 'かんばん';
+    if (isBrief && MEMBERS.every((m) => !cards[m]))
+      return section(title, el('p', 'note', 'まだ、誰も書いていません'));
     const list = el('ul', 'card-list');
     list.append(...MEMBERS.map((m) => cardItem(m, cards[m], fades[m])));
-    const title = boards.length > 1 ? `かんばん（${SPOT_NAME[spot]}）` : 'かんばん';
     return section(title, list);
   });
 }

@@ -30,7 +30,7 @@ function notify(
       (kind === 'chat' || !isAway(state, m)) &&
       (probability >= 1 || chance(rng, probability)),
   );
-  for (const m of [block.owner, ...listeners]) learn(state, m, block);
+  for (const m of [block.owner, ...listeners]) learn(hour, m, block, { by: kind });
   block.overload = listeners.includes(block.needs) ? null : 'ignored';
   hour.toldToday.add(block.id);
   loseTime(hour, kind, interruptHours, listeners);

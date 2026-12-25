@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { checkMember, createFactory, createGame, getResult, playDay } from '../../src/sim';
 import { BALANCE, MEMBERS, SHARED_SPOTS } from '../../src/sim/balance';
 import { noticeHoursOf, PLAIN } from '../../src/sim/factory';
-import type { Factory, GameState, Incident } from '../../src/sim/types';
+import type { Factory, GameState, Incident, MorningAction } from '../../src/sim/types';
 import { addOpenBlock, calmGame, lastDay, NONE, playActions, playDays, SEEDS } from './helpers';
 
 const FACTORIES = SEEDS.map(createFactory);
@@ -116,6 +116,43 @@ describe('2週目の出来事', () => {
     };
     expect(helped(false)).toBe(false);
     expect(helped(true)).toBe(true);
+  });
+
+  test('前の日からの助け合いは、出張でいったん止まる。チャットか、戻った日に、始めから2時間かけて解く', () => {
+    /** 5日目の17時台に始まった助け合いを抱えて、6日目を迎える */
+    const carried = () => {
+      const state = playDays(withIncident(calmGame(), TRIP), 5);
+      addOpenBlock(state, 'sato', 'tanaka', { noticed: true });
+      state.members.tanaka.knows.push('sato-test');
+      state.helps.push({ blockId: 'sato-test', owner: 'sato', helper: 'tanaka', hoursLeft: 1 });
+      return state;
+    };
+    const told = (state: GameState) =>
+      state.history.slice(5).flatMap(({ day, ticks }) =>
+        ticks.flatMap(({ events }, tick) =>
+          events.filter((e) => /^help_|^solved/.test(e.type)).map((e) => [e.type, day, tick]),
+        ),
+      );
+    expect(told(playDays(carried(), 3))).toEqual([
+      ['help_cut_off', 6, 0],
+      ['help_started', 8, 0],
+      ['solved', 8, 1],
+    ]);
+    expect(told(playDays(carried(), 3, CHAT))).toEqual([['solved', 6, 0]]);
+    // 途切れたあとは、2人とも自分の仕事に戻る
+    const { members } = lastDay(playDay(carried(), NONE)).ticks[0]!;
+    expect(members.sato.activity).toBe('stuck');
+    expect(members.tanaka.activity).not.toBe('help');
+  });
+
+  test('出張中にチャットをやめても、離れた助け合いは続かない', () => {
+    const state = playDays(withIncident(calmGame(), TRIP), 6, CHAT);
+    addOpenBlock(state, 'tanaka', 'sato', { noticed: true });
+    state.helps.push({ blockId: 'tanaka-test', owner: 'tanaka', helper: 'sato', hoursLeft: 1 });
+    const events = (action: MorningAction) =>
+      lastDay(playDay(state, action)).ticks[0]!.events.map((e) => e.type);
+    expect(events({ type: 'remove', tool: 'chat' })).toEqual(['help_cut_off']);
+    expect(events(NONE)).toContain('solved');
   });
 
   test('新しい品種が加わると、自分の詰まりに気づくのが遅くなる', () => {

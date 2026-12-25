@@ -1,9 +1,10 @@
 // 結果の画面（SPEC.md 7.7）
 
 import { TOTAL_CARDS } from '../sim/balance';
-import type { ChallengeId, GameResult, MemberId } from '../sim/types';
+import type { ChallengeId, GameResult } from '../sim/types';
 import { barList } from './bars';
 import { CHALLENGE } from './briefing';
+import type { Guess } from './clues';
 import { button, el, primaryButton } from './dom';
 import { addHidden, longestCause, longestHidden, totalOf, type WeekReview } from './review';
 import {
@@ -22,8 +23,8 @@ export interface ResultHandlers {
 
 export interface ResultContext {
   challenge: ChallengeId;
-  /** 1週目と2週目の見立て。選んでいなければ null */
-  guesses: readonly (MemberId | null)[];
+  /** 1週目と2週目の見立て */
+  guesses: readonly Guess[];
 }
 
 export function resultScreen(
@@ -52,8 +53,10 @@ export function resultScreen(
     el('h2', '', `${CHALLENGE[challenge].title}　→　${isSolved ? '解決' : '残っています'}`),
     el('p', '', challengeSentence(weeks[1], challenge)),
   );
-  const guessed = guesses.filter((g) => g !== null).length;
-  const hits = guesses.filter((g, i) => g && longestHidden(weeks[i]!).includes(g)).length;
+  const guessed = guesses.filter((g) => g.member).length;
+  const hits = guesses.filter(
+    ({ member }, i) => member && longestHidden(weeks[i]!).includes(member),
+  ).length;
   if (guessed) task.append(el('p', 'note', `見立ては、${guessed}回のうち${hits}回当たりました`));
 
   const stats = el('div', 'stats');

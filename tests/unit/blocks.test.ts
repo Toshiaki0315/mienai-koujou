@@ -3,7 +3,19 @@ import { createGame, playDay } from '../../src/sim';
 import { BALANCE } from '../../src/sim/balance';
 import { hiddenCause } from '../../src/sim/hidden';
 import type { Block, GameState, Moment } from '../../src/sim/types';
-import { addOpenBlock, blankBoard, calmGame, eventsOf, lastDay, NONE, playDays, SEEDS } from './helpers';
+import {
+  addOpenBlock,
+  blankBoard,
+  calmGame,
+  CROWDED,
+  eventsOf,
+  lastDay,
+  NONE,
+  playActions,
+  playDays,
+  REAL_FACTORIES,
+  SEEDS,
+} from './helpers';
 
 const hoursBetween = (from: Moment, to: Moment) => (to.day - from.day) * 8 + (to.tick - from.tick);
 
@@ -135,5 +147,48 @@ describe('見えていない理由の判定順', () => {
       'no_chance',
     );
     expect(first(playDay(state, { type: 'remove', tool: 'kanban' }))).toBe('no_chance');
+  });
+});
+
+describe('経緯の記録', () => {
+  const games = [
+    ...Object.values(CROWDED).flatMap((a) => [1, 2, 3, 4].map((seed) => playActions(seed, a))),
+    ...REAL_FACTORIES.slice(0, 20),
+  ];
+
+  test('解ける人が知った記録と、見えていない時間の終わりが、いつも合う', () => {
+    const ways = new Set<string>();
+    for (const { history, blocks } of games)
+      for (const { id, needs } of blocks) {
+        let knows = false;
+        for (const { events, hidden } of history.flatMap((d) => d.ticks)) {
+          const learned = events.filter(
+            (e) => e.type === 'learned' && e.blockId === id && e.member === needs,
+          );
+          expect(learned.length).toBeLessThanOrEqual(knows ? 0 : 1);
+          for (const e of learned) if (e.type === 'learned') ways.add(e.by);
+          knows ||= learned.length > 0;
+          if (knows) expect(hidden.some((h) => h.blockId === id)).toBe(false);
+        }
+      }
+    expect([...ways].sort()).toEqual(['andon', 'chat', 'evening', 'kanban', 'standup']);
+  });
+
+  test('本人が気づいた記録は、1件につき1回だけ。助け合いは、解ける人が知ったあとに始まる', () => {
+    for (const { history, blocks } of games) {
+      const events = history.flatMap((d) => d.ticks.flatMap((t) => t.events));
+      for (const { id, needs, noticed } of blocks) {
+        const at = (type: string) => events.findIndex((e) => e.type === type && 'blockId' in e && e.blockId === id);
+        const count = events.filter((e) => e.type === 'noticed' && e.blockId === id).length;
+        expect(count).toBe(noticed ? 1 : 0);
+        if (noticed) expect(at('noticed')).toBeGreaterThan(at('block_started'));
+        if (at('help_started') < 0) continue;
+        const heard = events.findIndex(
+          (e) => e.type === 'learned' && e.blockId === id && e.member === needs,
+        );
+        expect(heard).toBeGreaterThan(-1);
+        expect(heard).toBeLessThan(at('help_started'));
+      }
+    }
   });
 });

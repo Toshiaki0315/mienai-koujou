@@ -1,6 +1,7 @@
 // 昼の再生が DayLog と合っていることの見張り（SPEC.md 7.2、7.4）
 
 import { describe, expect, test } from 'vitest';
+import { getResult } from '../../src/sim';
 import { BALANCE, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
 import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
 import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
@@ -178,13 +179,25 @@ describe('朝会と夕会での発言', () => {
 });
 
 describe('自走の印', () => {
-  test('朝に操作した日には付かず、見守った日の助け合いに付く', () => {
+  test('朝に操作した日には付かず、見守った日に解けた助け合いに付く', () => {
     const state = playActions(1, { 1: STANDUP, 2: board('tea') });
     const marks = daysOf([state]).flatMap(({ log, script }) =>
-      script.records.filter((r) => r.text.includes('ところへ行った')).map((r) => [log.day, r.selfRun]),
+      script.records.filter((r) => r.text.includes('と一緒に解けた')).map((r) => [log.day, r.selfRun]),
     );
     expect(marks.length).toBeGreaterThan(5);
     for (const [day, selfRun] of marks) expect(selfRun).toBe(Number(day) > 2);
+  });
+
+  test('日をまたぐ助け合いがあっても、印の数は、結果の自走度と合う', () => {
+    let overnight = 0;
+    for (const state of [...GAMES.flatMap(([, states]) => states), ...REAL_FACTORIES]) {
+      const scripts = daysOf([state]).map(({ script }) => script);
+      const marks = scripts.flatMap((s) => s.records).filter((r) => r.selfRun).length;
+      const started = state.blocks.filter((b) => b.status !== 'future').length;
+      expect(getResult(state).selfRunRate).toBeCloseTo(marks / started);
+      overnight += scripts.flatMap((s) => s.helps).filter((h) => h.leaveAt === null).length;
+    }
+    expect(overnight).toBeGreaterThan(10);
   });
 });
 

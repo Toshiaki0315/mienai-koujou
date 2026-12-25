@@ -13,7 +13,7 @@ import { createRng } from './rng';
 import { addTrust, clamp, trustLevelOf } from './trust';
 import type { Activity, GameState, MemberId, MorningAction, TickLog } from './types';
 import { walk } from './walk';
-import { goHelp, spendHour, workLeft } from './work';
+import { goHelp, spendHour, stopCutOffHelps, workLeft } from './work';
 
 function activityOf(state: GameState, member: MemberId): Activity {
   if (helpOf(state, member)) return 'help';
@@ -122,6 +122,7 @@ export function playDay(
       passed: forEachMember(() => []),
       events: [],
     };
+    if (tick === 0) stopCutOffHelps(hour);
     if (tick === 0 && state.tools.standup) holdMeeting(hour, 'standup');
     if (tick === BALANCE.evening.tick && state.tools.evening) holdMeeting(hour, 'evening');
     if (tick === BALANCE.retro.tick && state.tools.retro) holdRetro(hour);

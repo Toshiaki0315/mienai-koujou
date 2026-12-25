@@ -1,13 +1,14 @@
 import './style.css';
 import { checkMember, createFactory, getResult, playDay } from './sim';
 import { BALANCE, MEMBERS } from './sim/balance';
-import type { MemberId } from './sim/types';
 import { challengeCard } from './screen/briefing';
+import { weekClues, type Guess } from './screen/clues';
+import { playRecord, type PlayRecord } from './screen/compare';
 import { el, primaryButton } from './screen/dom';
 import { GameScreen } from './screen/game-screen';
 import { publicDay, publicMorning } from './screen/public-day';
 import { resultScreen } from './screen/result-screen';
-import { reviewWeek, type Burndown } from './screen/review';
+import { reviewWeek, type Week } from './screen/review';
 import { reviewScreen } from './screen/review-screen';
 import { prepareSound } from './screen/sound';
 import { weekdayOf } from './screen/words';
@@ -64,13 +65,13 @@ function showStart(seed: number): void {
 
 /**
  * 10日間を通して遊ぶ。結果を決めるのはシミュレーションだけで、画面は記録を見せる。
- * last は、すぐ前に同じ工場を遊んだときの残りの仕事。答え合わせにだけ渡す
+ * last は、すぐ前に同じ工場を遊んだときの記録。答え合わせにだけ渡す
  */
-function play(seed: number, last: Burndown | null = null): void {
+function play(seed: number, last: PlayRecord | null = null): void {
   let state = createFactory(seed);
   const { challenge } = state.factory;
   /** 週ごとの見立て */
-  const guesses: (MemberId | null)[] = [];
+  const guesses: Guess[] = [];
 
   const morning = (): void => {
     show(screen.root);
@@ -102,23 +103,32 @@ function play(seed: number, last: Burndown | null = null): void {
   /** 5日目と10日目の夕方のあと。ここで初めて実態を見せる */
   const review = (): void => {
     const first = reviewWeek(state, 1);
+    const contextOf = (week: Week) => {
+      const days = Array.from(
+        { length: BALANCE.daysPerWeek },
+        (_, i) => (week - 1) * BALANCE.daysPerWeek + i + 1,
+      );
+      return {
+        challenge,
+        guess: guesses[week - 1]!,
+        clues: weekClues(days.map((day) => publicDay(state, day))),
+        plays: last && { last, now: playRecord(state, week) },
+      };
+    };
     if (state.day <= BALANCE.days) {
-      const context = { challenge, guess: guesses[0]! };
-      show(reviewScreen(first, context, null, last, '第2週の月曜の朝へ', morning));
+      show(reviewScreen(first, contextOf(1), null, '第2週の月曜の朝へ', morning));
       return;
     }
     const second = reviewWeek(state, 2);
     const result = () =>
       show(
         resultScreen(seed, getResult(state), [first, second], { challenge, guesses }, {
-          onSameFactory: () => play(seed, second.burndown),
+          onSameFactory: () => play(seed, playRecord(state, 2)),
           // 課題が変わるので、はじめの画面から始める
           onOtherFactory: () => showStart(pickSeed(seed)),
         }),
       );
-    show(
-      reviewScreen(second, { challenge, guess: guesses[1]! }, first, last, '結果を見る', result),
-    );
+    show(reviewScreen(second, contextOf(2), first, '結果を見る', result));
   };
 
   morning();

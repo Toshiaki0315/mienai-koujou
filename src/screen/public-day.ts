@@ -59,6 +59,8 @@ export type PublicEvent =
   /** about さんの札がボードごとに違うのを見て、首をかしげた */
   | { type: 'puzzled'; member: MemberId; about: MemberId; spot: SpotId }
   | ({ type: 'went_to_help' } & HelpPair)
+  /** 出張で離れ、前の日からの助け合いが途切れた */
+  | ({ type: 'cut_off' } & HelpPair)
   | ({ type: 'solved_together' } & HelpPair);
 
 export interface PublicHour {
@@ -216,6 +218,13 @@ export const boardsWith = (
 ): readonly PlacedBoard[] =>
   boards.map((b) => (b.spot === spot ? { ...b, cards: { ...b.cards, [member]: card } } : b));
 
+/** その日の夕方のボード */
+export const boardsAtEvening = ({ boardsAtStart, hours }: PublicDay): readonly PlacedBoard[] =>
+  hours
+    .flatMap((h) => h.events)
+    .filter((e) => e.type === 'wrote')
+    .reduce(boardsWith, boardsAtStart);
+
 /** その時間に開く会 */
 function meetingAt(tools: PublicTools, tick: number): MeetingId | null {
   if (tools.standup && tick === 0) return 'standup';
@@ -260,6 +269,8 @@ function publicEvents(
       result.push({ type: 'puzzled', member: e.member, about: e.about, spot: e.spot });
     } else if (e.type === 'help_started') {
       result.push({ type: 'went_to_help', helper: e.helper, owner: e.owner });
+    } else if (e.type === 'help_cut_off') {
+      result.push({ type: 'cut_off', helper: e.helper, owner: e.owner });
     } else if (e.type === 'solved') {
       // 解けたあとの札は、時間の終わりに書き換わる
       hourEnded = true;
@@ -330,6 +341,8 @@ function* replay(state: GameState): Generator<PublicDay, PublicMorning> {
     boards = log.actions.reduce(boardsAfter, boards);
     const hours = hoursOf(log);
     const operated = log.actions.length > 0 || log.check !== null;
+    const cutOff = hours.flatMap((h) => h.events).filter((e) => e.type === 'cut_off');
+    helps = helps.filter((h) => !cutOff.some((e) => isSamePair(h, e)));
     yield {
       ...situationOn(factory, log.day),
       day: log.day,

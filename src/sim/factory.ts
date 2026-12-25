@@ -80,7 +80,10 @@ export function noticeHoursOf({ day, factory: { incident } }: GameState, member:
 }
 
 /** 出張していて、今日は工場にいないか */
-export function isAway({ day, factory: { incident } }: GameState, member: MemberId): boolean {
+export function isAway(
+  { day, factory: { incident } }: Pick<GameState, 'day' | 'factory'>,
+  member: MemberId,
+): boolean {
   if (incident?.type !== 'trip' || incident.member !== member) return false;
   return BALANCE.incident.day <= day && day <= incident.until;
 }

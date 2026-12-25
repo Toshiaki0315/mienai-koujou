@@ -4,6 +4,7 @@ import { isSpotTool } from '../sim/balance';
 import type { HabitTool, MorningAction, SpotId, SpotTool, ToolId } from '../sim/types';
 import { ALL_SPOTS } from './layout';
 import { toolsAfter, type PublicTools } from './public-day';
+import { TOOL_NAME } from './words';
 
 export type Verb = 'place' | 'add' | 'move' | 'remove' | 'hold';
 
@@ -56,6 +57,30 @@ export function picksFor(
 /** 置く先に選べる場所。同じ種類の場がもうある場所には置けない */
 export const spotsFor = (tools: PublicTools, tool: SpotTool): SpotId[] =>
   ALL_SPOTS.filter((spot) => !tools[tool].includes(spot));
+
+/** 場所ごとの、置いてある場の名前。同じ場所にかんばんとあんどんがあれば、まとめる */
+export const placedSpots = ({ kanban, andon }: PublicTools) =>
+  ALL_SPOTS.flatMap((spot) => {
+    const names = [
+      ...(kanban.includes(spot) ? [TOOL_NAME.kanban] : []),
+      ...(andon.includes(spot) ? [TOOL_NAME.andon] : []),
+    ];
+    return names.length ? [{ spot, name: names.join('と') }] : [];
+  });
+
+/** 始めるボタンに添えることば。left は、あといくつ変えられるか */
+export function startHint(
+  placing: SpotTool | null,
+  cameBack: boolean,
+  left: number,
+  chosen: number,
+): string {
+  if (placing)
+    return `${cameBack ? '場所を選べるように、床まで戻りました。' : ''}床の上の光っている場所から、${TOOL_NAME[placing]}を置く場所を選んでください`;
+  if (!left) return '今朝変えられるのは、ここまでです';
+  const room = `あと${left}つ変えられます`;
+  return chosen ? room : `${room}。このまま始めると、何も変えずに1日を見守ります`;
+}
 
 /** 場所をまだ選んでいない操作なら、置く場の種類。場所がいらなければ null */
 export const needsSpot = ({ tool, verb }: Pick): SpotTool | null =>

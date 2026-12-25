@@ -5,7 +5,16 @@ import { isAway } from './factory';
 import { isOnBoard, isWrittenOn } from './hidden';
 import type { Ledger } from './overhead';
 import type { Rng } from './rng';
-import type { Block, Board, GameState, MemberId, Moment, SpotId, TickLog } from './types';
+import type {
+  Block,
+  Board,
+  GameState,
+  HeardFrom,
+  MemberId,
+  Moment,
+  SpotId,
+  TickLog,
+} from './types';
 
 /** 1日を進めるあいだだけ使うもの。Hour と中身を共有するので、項目を代入し直さない */
 export interface Today extends Ledger {
@@ -59,8 +68,19 @@ export const helpOf = (state: GameState, member: MemberId) =>
 export const knows = (state: GameState, member: MemberId, block: Block) =>
   state.members[member].knows.includes(block.id);
 
-export function learn(state: GameState, member: MemberId, block: Block): void {
-  if (!knows(state, member, block)) state.members[member].knows.push(block.id);
+/** member が、その詰まりを知る。一度知ったら忘れない */
+export function learn(hour: Hour, member: MemberId, block: Block, from: HeardFrom): void {
+  if (knows(hour.state, member, block)) return;
+  hour.state.members[member].knows.push(block.id);
+  if (member !== block.owner)
+    hour.events.push({ type: 'learned', blockId: block.id, member, ...from });
+}
+
+/** 本人が、止まっていることに気づく */
+export function realize(hour: Hour, block: Block): void {
+  if (block.noticed) return;
+  block.noticed = true;
+  hour.events.push({ type: 'noticed', blockId: block.id, owner: block.owner });
 }
 
 export const isAt = (hour: Hour, member: MemberId, spot: SpotId) =>

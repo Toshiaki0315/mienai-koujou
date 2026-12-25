@@ -4,4 +4,5 @@
 export { checkMember, wasOpenAt } from './check';
 export { createFactory, createGame } from './create';
 export { playDay } from './day';
+export { isAway } from './factory';
 export { getResult } from './result';

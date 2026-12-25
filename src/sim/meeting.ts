@@ -3,14 +3,24 @@
 import { BALANCE, OWN_SPOT } from './balance';
 import { presentMembers } from './factory';
 import { isOnBoard } from './hidden';
-import { chance, learn, leavesToOther, openBlockOf, sayOk, speakUp, writeCard, type Hour } from './hour';
+import {
+  chance,
+  learn,
+  leavesToOther,
+  openBlockOf,
+  realize,
+  sayOk,
+  speakUp,
+  writeCard,
+  type Hour,
+} from './hour';
 import { loseTime } from './overhead';
 import { addTrust, honestyOf } from './trust';
 import type { Block, GameState, MemberId, SpotId } from './types';
 
 /** 集まった全員が、その場で知る */
-function everyoneLearns(hour: Hour, block: Block): void {
-  for (const m of presentMembers(hour.state)) learn(hour.state, m, block);
+function everyoneLearns(hour: Hour, block: Block, by: 'standup' | 'evening'): void {
+  for (const m of presentMembers(hour.state)) learn(hour, m, block, { by });
   hour.toldToday.add(block.id);
 }
 
@@ -30,7 +40,7 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
 
   for (const member of present) {
     const block = openBlockOf(state, member);
-    if (block) block.noticed = true;
+    if (block) realize(hour, block);
     // このボードには載っていないので、集まった人には中身が伝わらない
     if (block && board && leavesToOther(hour, board, block)) {
       block.overload = 'elsewhere';
@@ -49,9 +59,9 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
     if (block && (isOnBoard(state.tools, block) || willTell())) {
       issues++;
       speakUp(block);
-      everyoneLearns(hour, block);
       const type = kind === 'standup' ? 'said_at_standup' : 'said_at_evening';
       hour.events.push({ type, blockId: block.id, owner: member });
+      everyoneLearns(hour, block, kind);
       if (board) writeCard(hour, board, member, block);
     } else {
       sayOk(hour, member);

@@ -4,18 +4,28 @@ import { BALANCE, MEMBERS } from '../sim/balance';
 import type { ChallengeId, MemberId } from '../sim/types';
 import { barList, type BarRow } from './bars';
 import { CHALLENGE } from './briefing';
+import {
+  CLUE_TITLE,
+  CLUES,
+  clueText,
+  pointedBy,
+  type Guess,
+  type WeekClues,
+} from './clues';
 import { burndownChart } from './burndown';
 import { setWho } from './colors';
+import { changeSentence, compare, type PlayRecord, type Row } from './compare';
 import { button, el, primaryButton, setText } from './dom';
 import { HINTS, isInUse, situationsOf, TOOL_GUIDE } from './hints';
 import { FrameClock } from './playback';
 import {
   CAUSES,
   drawAt,
+  LONG_GAP_HOURS,
+  longestHidden,
   OVERHEADS,
   totalOf,
   WEEK_HOURS,
-  type Burndown,
   type Sight,
   type Span,
   type Trouble,
@@ -26,6 +36,7 @@ import {
   ACTIVITY_LABEL,
   CAUSE_LABEL,
   challengeSentence,
+  clueSentence,
   END_LABEL,
   gapSentence,
   guessSentence,
@@ -34,6 +45,7 @@ import {
   reasonSentence,
   sinceLabel,
 } from './review-words';
+import { hasReached, stepText } from './trace';
 import { MEMBER_NAME, san, TOOL_NAME, weekdayOf } from './words';
 
 const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
@@ -41,16 +53,19 @@ const ACTIVITIES = ['work', 'stuck', 'help', 'done'] as const;
 /** 答え合わせに添えるもの */
 export interface ReviewContext {
   challenge: ChallengeId;
-  /** 金曜の夕方に選んだ見立て。選んでいなければ null */
-  guess: MemberId | null;
+  /** 金曜の夕方に選んだ見立て */
+  guess: Guess;
+  /** その週の、昼と夕方に見えていた手がかり */
+  clues: WeekClues;
+  /** 今回と、前回同じ工場を遊んだときの記録。初めてなら null */
+  plays: { now: PlayRecord; last: PlayRecord } | null;
 }
 
-/** before は先週の答え合わせ。1週目なら null。last は、前回同じ工場を遊んだときの残りの仕事 */
+/** before は先週の答え合わせ。1週目なら null */
 export function reviewScreen(
   review: WeekReview,
-  { challenge, guess }: ReviewContext,
+  context: ReviewContext,
   before: WeekReview | null,
-  last: Burndown | null,
   nextLabel: string,
   onNext: () => void,
 ): HTMLElement {
@@ -69,8 +84,9 @@ export function reviewScreen(
 
   const next = primaryButton(nextLabel, onNext);
   after.append(
-    findings(review, challenge, guess),
-    burndownChart(review.burndown, last),
+    findings(review, context),
+    burndownChart(review.burndown, context.plays?.last.burndown ?? null),
+    ...(context.plays ? [changes(context.plays)] : []),
     totals(review, before),
     troubleList(review.troubles, week),
     hintList(review),
@@ -127,11 +143,7 @@ export function reviewScreen(
 }
 
 /** 見立ての答えと、工場の課題の様子 */
-function findings(
-  review: WeekReview,
-  challenge: ChallengeId,
-  guess: MemberId | null,
-): HTMLElement {
+function findings(review: WeekReview, { challenge, guess, clues }: ReviewContext): HTMLElement {
   const node = el('section', 'findings');
   const row = (label: string, title: string, text: string) => {
     const item = el('div');
@@ -141,11 +153,60 @@ function findings(
     item.append(el('h2', '', label), words);
     return item;
   };
+  const guessed = row('見立て', '', guessSentence(review, guess.member));
+  const why = clueSentence(clues, guess, longestHidden(review));
+  if (why) guessed.append(el('p', '', why));
+  guessed.append(clueTable(review, guess, clues));
   node.append(
-    row('見立て', '', guessSentence(review, guess)),
+    guessed,
     row('工場の課題', CHALLENGE[challenge].title, challengeSentence(review, challenge)),
   );
   return node;
+}
+
+/** 今週の手がかりを、選んだ人と、いちばん長かった人で見比べる表。手がかりを選んでいれば、開いておく */
+function clueTable(review: WeekReview, guess: Guess, clues: WeekClues): HTMLElement {
+  const longest = longestHidden(review);
+  const isHit = guess.member !== null && longest.includes(guess.member);
+  const people = [
+    ...(guess.member ? [{ member: guess.member, note: '見立て' }] : []),
+    ...(isHit ? [] : longest.slice(0, 1).map((member) => ({ member, note: 'いちばん長かった' }))),
+  ];
+  const table = el('table');
+  const head = el('tr');
+  const heading = (text: string, note = '') => {
+    const cell = el('th', '', text);
+    cell.scope = 'col';
+    if (note) cell.append(el('small', '', note));
+    return cell;
+  };
+  head.append(
+    heading('手がかり'),
+    ...people.map(({ member, note }) => heading(san(member), note)),
+    heading('いちばん当てはまった人'),
+  );
+  const rows = CLUES.map((clue) => {
+    const node = el('tr', clue === guess.clue ? 'chosen' : '');
+    const name = el('th', '', CLUE_TITLE[clue]);
+    name.scope = 'row';
+    if (clue === guess.clue) name.append(el('small', '', '選んだ手がかり'));
+    const pointed = pointedBy(clues, clue);
+    const who = pointed.length === MEMBERS.length ? '差なし' : pointed.map(san).join('、');
+    node.append(
+      name,
+      ...people.map(({ member }) => el('td', '', clueText(clues, clue, member))),
+      el('td', '', who || 'なし'),
+    );
+    return node;
+  });
+  const [thead, tbody] = [el('thead'), el('tbody')];
+  thead.append(head);
+  tbody.append(...rows);
+  table.append(thead, tbody);
+  const details = el('details', 'clue-table');
+  details.open = guess.clue !== null;
+  details.append(el('summary', '', '今週の手がかりを見比べる'), table);
+  return details;
 }
 
 const keyOf = (member: MemberId, { from }: Span) => `${member}-${from}`;
@@ -221,6 +282,43 @@ function weekChart({ people, week }: WeekReview, onPick: (member: MemberId, sigh
     );
   }
   return { chart, segments };
+}
+
+/** 前回と今回の、手の加え方と結果 */
+function changes({ now, last }: { now: PlayRecord; last: PlayRecord }): HTMLElement {
+  const comparison = compare(now, last);
+  const node = el('section', 'changes');
+  const table = el('table');
+  const head = el('tr');
+  head.append(
+    ...['', '前回', '今回'].map((text) => {
+      const cell = el('th', '', text);
+      cell.scope = 'col';
+      return cell;
+    }),
+  );
+  const rowOf = ({ label, before, now: today, differs }: Row) => {
+    const line = el('tr', differs ? 'differs' : '');
+    const name = el('th', '', label);
+    name.scope = 'row';
+    line.append(name, el('td', '', before), el('td', '', today));
+    return line;
+  };
+  const thead = el('thead');
+  thead.append(head);
+  const bodies = [comparison.days, comparison.results].map((rows) => {
+    const body = el('tbody');
+    body.append(...rows.map(rowOf));
+    return body;
+  });
+  table.append(thead, ...bodies);
+  node.append(
+    el('h2', '', '前回との違い'),
+    el('p', '', changeSentence(comparison)),
+    table,
+    el('p', 'note', '太字は、前回と違うところです'),
+  );
+  return node;
 }
 
 /** 見えなかった時間と、場に使った時間。同じ目盛りで並べる */
@@ -313,20 +411,56 @@ function hintList(review: WeekReview): HTMLElement {
   return section;
 }
 
+/** 困りごと1件の経緯。いちばん待った段を目立たせる */
+function traceList({ owner, issue, steps, end }: Trouble, week: Week): HTMLElement {
+  const longest = Math.max(...steps.map((s) => s.hours));
+  const list = el('ol');
+  for (const step of steps) {
+    const item = el('li', step.type === 'heard' ? 'heard' : '');
+    item.append(
+      el('span', 'when', `${sinceLabel(step.at, week)}台`),
+      el('span', '', stepText(step, { owner, needs: issue.askTo })),
+    );
+    if (step.hours) {
+      const isLong = step.hours === longest && longest >= LONG_GAP_HOURS;
+      item.append(el('small', isLong ? 'long' : '', `${hoursLabel(step.hours)}後`));
+    }
+    list.append(item);
+  }
+  if (end !== 'help' && !hasReached(steps))
+    list.append(el('li', 'not-yet', `解き方を知る${san(issue.askTo)}には、届かないままでした`));
+  return list;
+}
+
 function troubleList(troubles: readonly Trouble[], week: Week): HTMLElement {
   const details = el('details', 'troubles');
-  details.append(el('summary', '', `困りごとを1件ずつ見る（${troubles.length}件）`));
+  details.append(
+    el('summary', '', `困りごとを1件ずつ見る（${troubles.length}件）`),
+    el('p', 'note', '時間は、昼休みと夜を除いて数えています'),
+  );
+  // はじめの1件は、開いた形で見せる。いちばん長く見えていなかったものにする
+  const first = troubles.reduce<Trouble | null>(
+    (a, b) => (a && a.hiddenHours >= b.hiddenHours ? a : b),
+    null,
+  );
   const list = el('ul');
-  for (const { owner, issue, since, hiddenHours, reason, end } of troubles) {
+  for (const trouble of troubles) {
+    const { owner, issue, since, hiddenHours, reason, end, steps } = trouble;
+    const trace = el('details', 'trace');
+    trace.open = trouble === first;
+    trace.append(el('summary', '', 'どう伝わったかを見る'), traceList(trouble, week));
     const item = el('li');
     const sight = reason
       ? `見えなかった時間は${hoursLabel(hiddenHours)}。${reasonSentence(reason)}`
-      : 'ずっと、解ける人に見えていました';
+      : steps[0]!.at.day <= (week - 1) * BALANCE.daysPerWeek
+        ? '今週は、ずっと解ける人に見えていました'
+        : 'ずっと、解ける人に見えていました';
     item.append(
       el('span', 'when', `${sinceLabel(since, week)}から`),
       el('b', '', `${san(owner)}「${issue.text}」`),
       el('p', '', `${sight}（解ける人：${san(issue.askTo)}）`),
       el('span', 'end', END_LABEL[end]),
+      trace,
     );
     list.append(item);
   }

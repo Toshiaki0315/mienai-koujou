@@ -3,6 +3,7 @@
 
 import type { Activity, ChallengeId, GameResult, MemberId, Moment, OverheadKind } from '../sim/types';
 import { BALANCE, MEMBERS } from '../sim/balance';
+import { CLUE_LABEL, pointedBy, type Guess, type WeekClues } from './clues';
 import {
   goalsOf,
   longestHidden,
@@ -154,6 +155,27 @@ export function guessSentence(review: WeekReview, guess: MemberId | null): strin
   const mine = review.hiddenOf[guess];
   const seen = mine ? `${hoursLabel(mine)}見えていませんでした` : 'すべて見えていました';
   return `${san(guess)}の困りごとは、${seen}。いちばん長かったのは、${names}の${most}です`;
+}
+
+/**
+ * 選んだ手がかりが、その週は誰を指していたか。当たり外れとは別に、根拠のほうを振り返る。
+ * 手がかりを選んでいなければ空
+ */
+export function clueSentence(clues: WeekClues, { clue }: Guess, longest: readonly MemberId[]): string {
+  if (!clue) return '';
+  const chosen = `「${CLUE_LABEL[clue]}」`;
+  if (clue === 'unsure') return `${chosen}を選びました。今週の手がかりを、下で見比べられます`;
+  const pointed = pointedBy(clues, clue);
+  if (clue === 'card' && !pointed.length)
+    return `手がかりは${chosen}。金曜の夕方に、かんばんはありませんでした`;
+  if (!pointed.length) return `手がかりは${chosen}。今週は、当てはまる人がいませんでした`;
+  if (pointed.length === MEMBERS.length)
+    return `手がかりは${chosen}。今週は、${pointed.length}人とも同じで、差がありませんでした`;
+  const who = `手がかりは${chosen}。いちばん当てはまっていたのは、${pointed.map(san).join('、')}`;
+  if (!longest.length) return `${who}でした`;
+  return pointed.some((m) => longest.includes(m))
+    ? `${who}で、実際に長かった人を指していました`
+    : `${who}で、実際に長かった人とは違いました。1つの手がかりだけでは、わからない週もあります`;
 }
 
 const GOAL_LABEL: Readonly<Record<Goal['kind'], string>> = {

@@ -3,12 +3,24 @@
 import { BALANCE, MEMBERS } from './balance';
 import { isAway, noticeHoursOf } from './factory';
 import { isWrittenOn } from './hidden';
-import { helpOf, knows, openBlockOf, writeCard, type Hour } from './hour';
+import { helpOf, knows, openBlockOf, realize, writeCard, type Hour } from './hour';
 import { addTrust } from './trust';
-import type { Block, GameState, MemberId } from './types';
+import type { Block, GameState, Help, MemberId } from './types';
 
 /** 小数の足し算のずれで、終わったはずの作業が残らないようにする */
 const EPSILON = 1e-9;
+
+/** どちらかが出張中で、話す手だてがないか。離れている人とは、チャットがあるときだけ一緒に解ける */
+const isCutOff = (state: GameState, { owner, helper }: Pick<Help, 'owner' | 'helper'>) =>
+  (isAway(state, owner) || isAway(state, helper)) && !state.tools.chat;
+
+/** 1日の始まり。離れて話せなくなった組は、助け合いをやめる。また話せるようになったら、始めから2時間かける */
+export function stopCutOffHelps(hour: Hour): void {
+  const { state } = hour;
+  for (const { blockId, owner, helper } of state.helps.filter((h) => isCutOff(state, h)))
+    hour.events.push({ type: 'help_cut_off', blockId, owner, helper });
+  state.helps = state.helps.filter((h) => !isCutOff(state, h));
+}
 
 /** 手順5。行くかどうかは、解ける人が知っていることだけで決める */
 export function goHelp(hour: Hour): void {
@@ -18,9 +30,7 @@ export function goHelp(hour: Hour): void {
     .sort((a, b) => b.stuckHours - a.stuckHours);
   for (const { id, owner, needs: helper } of known) {
     if (helpOf(state, owner) || helpOf(state, helper)) continue;
-    // 離れている人とは、チャットがあるときだけ、一緒に解ける
-    const isApart = isAway(state, owner) || isAway(state, helper);
-    if (isApart && !state.tools.chat) continue;
+    if (isCutOff(state, { owner, helper })) continue;
     state.helps.push({ blockId: id, owner, helper, hoursLeft: BALANCE.helpHours });
     hour.events.push({ type: 'help_started', blockId: id, owner, helper });
   }
@@ -38,7 +48,7 @@ function solve(hour: Hour, block: Block, by: 'help' | 'alone'): void {
 
 function beStuck(hour: Hour, block: Block, hours: number): void {
   block.stuckHours += hours;
-  if (block.stuckHours >= noticeHoursOf(hour.state, block.owner)) block.noticed = true;
+  if (block.stuckHours >= noticeHoursOf(hour.state, block.owner)) realize(hour, block);
   if (block.stuckHours >= BALANCE.selfSolveHours) solve(hour, block, 'alone');
 }
 
@@ -60,8 +70,8 @@ function work(hour: Hour, member: MemberId, hours: number): void {
       me.progress = goal;
       block.status = 'open';
       block.startedAt = { ...hour.now };
-      if (hour.state.tools.progress) block.noticed = true;
       hour.events.push({ type: 'block_started', blockId: block.id, owner: member });
+      if (hour.state.tools.progress) realize(hour, block);
       return;
     }
     me.progress = 0;

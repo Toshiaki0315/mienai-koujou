@@ -146,9 +146,18 @@ export interface Board {
   cards: Record<MemberId, BoardCard | null>;
 }
 
+/** 詰まりを、どこで知ったか。かんばんなら、どのボードを見たかも残す */
+export type HeardFrom =
+  | { by: 'kanban'; spot: SpotId }
+  | { by: 'standup' | 'evening' | 'andon' | 'chat' };
+
 /** 起きたこと。プレイヤーに見せてよいものは SPEC.md 7章の表に従う */
 export type SimEvent =
   | { type: 'block_started'; blockId: string; owner: MemberId }
+  /** 本人が、止まっていることに気づいた */
+  | { type: 'noticed'; blockId: string; owner: MemberId }
+  /** member が、ほかの人の詰まりを初めて知った */
+  | ({ type: 'learned'; blockId: string; member: MemberId } & HeardFrom)
   | { type: 'said_at_standup'; blockId: string; owner: MemberId }
   | { type: 'said_at_evening'; blockId: string; owner: MemberId }
   /** 会で、別のボードにもう書いたので、中身は話さなかった */
@@ -161,6 +170,8 @@ export type SimEvent =
   /** ふりかえりを開いた。次の朝から、できる操作が1つ増える */
   | { type: 'retro_held' }
   | { type: 'help_started'; blockId: string; owner: MemberId; helper: MemberId }
+  /** どちらかが出張して離れ、前の日からの助け合いが途切れた */
+  | { type: 'help_cut_off'; blockId: string; owner: MemberId; helper: MemberId }
   | { type: 'solved'; blockId: string; owner: MemberId; by: 'help' | 'alone' }
   | { type: 'card_done'; member: MemberId; card: number };
 

@@ -35,7 +35,10 @@ function scrambleReality(state: GameState): GameState {
       tick.hidden = [
         { blockId: 'x', owner: 'sato', needs: 'tanaka', cause: 'unsaid' satisfies HiddenCause, overload: 'ignored', onBoard: true },
       ];
-      tick.events = tick.events.filter((e) => e.type !== 'block_started' && e.type !== 'card_done');
+      const secret = ['block_started', 'card_done', 'noticed', 'learned'];
+      tick.events = tick.events.filter((e) => !secret.includes(e.type));
+      tick.events.unshift({ type: 'learned', blockId: 'sato-1', member: 'ito', by: 'chat' });
+      tick.events.unshift({ type: 'noticed', blockId: 'sato-1', owner: 'sato' });
       tick.events.unshift({ type: 'block_started', blockId: 'sato-1', owner: 'sato' });
       tick.events.unshift({ type: 'card_done', member: 'suzuki', card: 3 });
     }
@@ -78,12 +81,12 @@ describe('昼の画面に渡すもの', () => {
     // 確かめた相手についての報告は、確かめる画面でだけ扱う
     const checking = ['check-words.ts', 'check-dialog.ts', 'game-screen.ts'];
     // 答え合わせと結果は、実態を見せるための画面。ほかの画面からは使わせない
-    const revealing = /\/(review|review-words|review-screen|result-screen|bars|burndown|hints)\.ts$/;
-    expect(Object.keys(files).filter((path) => revealing.test(path))).toHaveLength(7);
+    const revealing = /\/(review|review-words|review-screen|result-screen|bars|burndown|hints|compare|trace)\.ts$/;
+    expect(Object.keys(files).filter((path) => revealing.test(path))).toHaveLength(9);
     expect(Object.keys(files).length).toBeGreaterThan(10);
     for (const [path, source] of Object.entries(files)) {
       if (path.endsWith('/public-day.ts') || revealing.test(path)) continue;
-      expect(source, path).not.toMatch(/from '\.\/(review|result|bars|burndown|hints)/);
+      expect(source, path).not.toMatch(/from '\.\/(review|result|bars|burndown|hints|compare|trace)/);
       for (const [, names, from] of source.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {
         if (!from!.includes('/sim')) continue;
         expect(['../sim/types', '../sim/balance'], path).toContain(from);

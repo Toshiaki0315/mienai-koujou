@@ -164,6 +164,10 @@ class ScriptWriter {
       const { member, tick } = view.check;
       this.record(tick, checkedAt ?? tick, `${san(member)}を、近くで確かめた`);
     }
+    for (const { helper, owner } of view.hours.flatMap((h) => find(h, 'cut_off'))) {
+      const [gone, here] = view.away.includes(owner) ? [owner, helper] : [helper, owner];
+      this.record(null, 0, `${san(gone)}が出張し、${san(here)}との助け合いは、いったん止まった`);
+    }
     view.hours.forEach((hour, tick) => this.writeHour(hour, tick));
 
     return {
@@ -340,8 +344,7 @@ class ScriptWriter {
       this.highlights.push({ from, to: until, pair, strength: 1 });
       const solvedAt = this.solvedTime(tick + BALANCE.helpHours - 1);
       this.helps.push({ ...pair, from, to: Infinity, leaveAt, arriveAt: until, solvedAt });
-      const selfRun = !this.view.operated;
-      this.record(tick, from, `${san(helper)}が、${san(owner)}のところへ行った`, selfRun);
+      this.record(tick, from, `${san(helper)}が、${san(owner)}のところへ行った`);
     }
   }
 
@@ -359,7 +362,7 @@ class ScriptWriter {
     const text = this.view.away.includes(helper)
       ? `${san(helper)}が、出張先から${san(owner)}の相談に乗った`
       : `${san(helper)}が、出張中の${san(owner)}の相談に乗った`;
-    this.record(tick, from, text, !this.view.operated);
+    this.record(tick, from, text);
   }
 
   private finishHelps({ tick, hour }: Now): void {
@@ -374,7 +377,9 @@ class ScriptWriter {
         pair,
         strength: 0.6,
       });
-      this.record(tick, from, `${san(owner)}の困りごとが、${san(helper)}と一緒に解けた`);
+      // 自走は、結果の自走度と同じく、解けた日に手を加えていないかで決める
+      const words = `${san(owner)}の困りごとが、${san(helper)}と一緒に解けた`;
+      this.record(tick, from, words, !this.view.operated);
       this.ongoing = this.ongoing.filter((h) => !isSamePair(h, pair));
       this.helps.findLast((h) => isSamePair(h, pair))!.to = from;
     }

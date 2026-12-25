@@ -350,6 +350,28 @@ button:focus-visible {
   border: 0;
 }
 
+/* 置いてある場。ふだんは床の絵だけを見せ、触れたときに枠を出す */
+.spots .placed-here::before {
+  border-color: transparent;
+  background: none;
+}
+
+.spots .placed-here:hover::before {
+  border-color: var(--ink);
+  background: none;
+}
+
+/* 一覧で触れている場所 */
+.spot-mark {
+  position: absolute;
+  width: 7.4cqw;
+  height: 6.8cqw;
+  translate: -50% -50%;
+  border: max(2px, 0.45cqw) solid var(--ink);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
 /* 枠は床の目印に合わせ、押せる範囲はそれより広くとる */
 .spots button::before {
   content: '';
@@ -381,15 +403,37 @@ button:focus-visible {
   min-width: 7rem;
 }
 
+/* 朝の、始めるボタンと残りの数。一覧が長くて下へ送っても、画面に残す */
+[data-phase='morning'] .controls {
+  align-self: stretch;
+  align-content: start;
+}
+
+.start-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--paper);
+}
+
+.start-bar .hint {
+  flex: 0 1 auto;
+}
+
 .hint {
   margin-left: 0.5rem;
   color: var(--ink-soft);
   font-size: 0.875rem;
 }
 
-/* 今朝することに選んだ操作 */
+/* 今朝することに選んだ操作。入るときは始めるボタンの横に並べ、カレンダーを下げない */
 .plans {
-  flex-basis: 100%;
+  flex: 1 1 20rem;
   display: grid;
   gap: 0.375rem;
   max-width: 34rem;
@@ -477,6 +521,16 @@ button:focus-visible {
   flex: 1;
   min-width: 5rem;
   border-bottom: 5px solid var(--who);
+}
+
+/* 手がかりは、選ばなくてもよいので、人より小さく見せる */
+.controls .clues button {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ink);
+  font-size: 0.875rem;
 }
 
 /* その週のニコニコカレンダー */
@@ -614,16 +668,31 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-.tools {
-  display: grid;
-  gap: 0.75rem;
+.tool-groups h3 {
+  margin: 0.75rem 0 0.375rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
 }
 
+.tool-groups h3:first-child {
+  margin-top: 0;
+}
+
+.tools {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* 名前とひとことを左に、操作を右に置く。詳しい説明を開くと、下に広がる */
 .tools li {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+}
+
+.tools li > .verbs {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: start;
 }
 
 .tool-name b {
@@ -631,10 +700,24 @@ button:focus-visible {
   font-size: 1rem;
 }
 
-.tools .note {
-  grid-column: 1 / -1;
+.tool-note {
   color: var(--ink-soft);
   font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.tool-note summary {
+  cursor: pointer;
+}
+
+.tool-note summary:focus-visible {
+  outline: 3px solid var(--self-run);
+  outline-offset: 1px;
+}
+
+.tool-note p {
+  margin-top: 0.125rem;
+  padding-left: 0.875rem;
 }
 
 .verbs {
@@ -643,16 +726,29 @@ button:focus-visible {
   gap: 0.375rem;
 }
 
-/* 置いてある場所ごとの行。どの場のことかわかるように、字下げする */
-.placed {
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--rule);
-}
-
-.placed small {
-  display: block;
+.verbs small {
+  align-self: center;
   color: var(--ink-soft);
   font-size: 0.75rem;
+}
+
+/* 置いてある場所ごとの行。どの場のことかわかるように、字下げする */
+.placed {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.25rem;
+  margin-top: 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--rule);
+}
+
+.placed:hover,
+.placed:focus-within {
+  border-color: var(--ink);
+  background: var(--card);
+  outline: none;
 }
 
 .verbs button {
@@ -1172,6 +1268,143 @@ i.done {
   grid-row: 2;
 }
 
+/* 困りごと1件の経緯 */
+.troubles .trace {
+  grid-column: 2 / -1;
+}
+
+.trace summary {
+  min-height: 0;
+  padding-block: 0.375rem;
+  font-weight: 400;
+}
+
+.trace ol {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.trace li {
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  position: relative;
+  padding: 0 0 0 1.125rem;
+  border: 0;
+}
+
+/* 起きた順に、点と線でつなぐ */
+.trace li::before {
+  content: '';
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.trace li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(0.45em + 9px);
+  bottom: calc(-0.25rem - 0.45em);
+  left: 3.5px;
+  width: 2px;
+  background: var(--rule);
+}
+
+/* 解ける人に届いたところ */
+.trace .heard::before {
+  border-color: var(--seen);
+  background: var(--seen);
+}
+
+.trace .not-yet {
+  display: block;
+}
+
+.trace .not-yet::before {
+  border-style: dashed;
+}
+
+.trace small {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--ink-soft);
+}
+
+.trace .long {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 前回との違いと、手がかりの見比べ */
+
+.changes {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.changes table,
+.clue-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.changes :is(th, td),
+.clue-table :is(th, td) {
+  padding: 0.375rem 0.75rem 0.375rem 0;
+  border-top: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.changes thead :is(th, td),
+.clue-table thead th {
+  border-top: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.changes tbody + tbody tr:first-child > * {
+  border-top: 2px solid var(--ink-soft);
+}
+
+.changes tbody th {
+  width: 13rem;
+  color: var(--ink-soft);
+}
+
+.changes .differs td {
+  font-weight: 700;
+}
+
+.clue-table summary {
+  min-height: 2rem;
+  padding-block: 0.25rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.clue-table small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.clue-table .chosen > * {
+  background: color-mix(in oklab, var(--self-run) 18%, var(--card));
+  font-weight: 600;
+}
+
+.clue-table tbody > tr > th {
+  padding-left: 0.5rem;
+}
+
 /* 残りの仕事 */
 
 .burndown {
@@ -1480,6 +1713,27 @@ i.done {
   .side {
     gap: 0.875rem;
   }
+
+  /* 指の届く画面の下に、いつも出しておく */
+  [data-phase='morning'].game {
+    padding-bottom: 8.5rem;
+  }
+
+  .start-bar {
+    position: fixed;
+    inset: auto 0 0;
+    padding: 0.5rem 0.625rem calc(0.5rem + env(safe-area-inset-bottom));
+    border-top: 1.5px solid var(--ink);
+  }
+
+  .start-bar .hint {
+    order: -1;
+    line-height: 1.45;
+  }
+
+  .start-bar .primary {
+    min-height: 48px;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -1628,6 +1882,39 @@ i.done {
   .choices {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
+  }
+
+  .clues {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .troubles .trace {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .troubles .trace li {
+    grid-template-columns: 7.25rem minmax(0, 1fr);
+    justify-content: start;
+  }
+
+  .troubles .trace li > * {
+    grid-row: auto;
+    grid-column: auto;
+    text-align: left;
+  }
+
+  .troubles .trace li > small {
+    grid-column: 2;
+  }
+
+  .changes tbody th {
+    width: 7rem;
+  }
+
+  .changes table,
+  .clue-table table {
+    font-size: 0.8125rem;
   }
 
   .controls .primary {

@@ -10,6 +10,7 @@ import { button, el, primaryButton, setText } from './dom';
 import { moodCalendar } from './mood-calendar';
 import { footprintsOf, withFades, type BoardView } from './evening';
 import { eveningNote, isGuessDay } from './evening-note';
+import { NO_GUESS, type Guess } from './clues';
 import { guessPanel } from './guess';
 import { cameraAt } from './camera';
 import { besideSeatOf, outsidePlace, SEAT, standingPoint } from './layout';
@@ -18,7 +19,9 @@ import {
   actionWithoutSpot,
   isSamePick,
   needsSpot,
+  placedSpots,
   spotsFor,
+  startHint,
   withoutAction,
   type Pick,
 } from './morning';
@@ -76,6 +79,8 @@ interface Morning {
   picking: Pick | null;
   /** 今朝することに選んだ操作。選んだ順 */
   actions: MorningAction[];
+  /** 場所を選べるように、画面を床まで戻したか */
+  cameBack: boolean;
   onStart(actions: readonly MorningAction[]): void;
 }
 
@@ -143,7 +148,7 @@ export class GameScreen {
   // ---- 朝 ----
 
   showMorning(view: PublicMorning, onStart: Morning['onStart']): void {
-    this.phase = { name: 'morning', view, picking: null, actions: [], onStart };
+    this.phase = { name: 'morning', view, picking: null, actions: [], cameBack: false, onStart };
     this.root.dataset.phase = 'morning';
     this.stage.allowPeople(false);
     this.stage.describe('朝の工場の床。場を置く場所を選べます');
@@ -183,6 +188,7 @@ export class GameScreen {
           chosen: actions,
           picking,
           hasRoom: left > 0,
+          onPoint: (spot) => this.stage.markSpot(spot ?? phase.picking?.from ?? null),
           onChoose: (pick) => {
             const action = actionWithoutSpot(pick);
             if (action) {
@@ -201,10 +207,12 @@ export class GameScreen {
 
     const placing = picking && needsSpot(picking);
     // 狭い画面では、場を選ぶ欄が床より下にある。場所を選ぶときは、床が見えるところまで戻す
+    phase.cameBack = Boolean(placing) && (phase.cameBack || this.stage.root.getBoundingClientRect().top < 0);
     if (placing) this.stage.root.scrollIntoView({ block: 'nearest' });
-    this.stage.showSpots(placing ? spotsFor(tools, placing) : [], (spot) =>
-      add(actionAt(picking!, spot)),
-    );
+    this.stage.markSpot(picking?.from ?? null);
+    if (placing)
+      this.stage.showSpots(spotsFor(tools, placing), (spot) => add(actionAt(picking!, spot)));
+    else this.stage.showPlaced(placedSpots(tools), (spot) => this.goToRow(spot));
 
     const start = primaryButton(actions.length ? 'これで始める' : 'このまま始める', () =>
       phase.onStart(actions),
@@ -214,19 +222,26 @@ export class GameScreen {
       this.updateMorning();
       this.focusStart();
     });
-    const hint = placing
-      ? `床の上で、${TOOL_NAME[placing]}を置く場所を選んでください`
-      : actions.length
-        ? null
-        : '何も変えずに、1日を見守ります';
-    this.controls.replaceChildren(
+    // 一覧が長くても、残りの数と始めるボタンを見失わないように、ひとまとめにして画面に残す
+    const bar = el('div', 'start-bar');
+    bar.append(
       start,
       ...(placing ? [stopPicking] : []),
-      ...(hint ? [el('p', 'hint', hint)] : []),
+      el('p', 'hint', startHint(placing, phase.cameBack, left, actions.length)),
+    );
+    this.controls.replaceChildren(
+      bar,
       ...(actions.length ? [this.planList(phase)] : []),
       moodCalendar(view.moods, view.day),
     );
     this.render();
+  }
+
+  /** 床の上の場を押したら、一覧のその行へ移る */
+  private goToRow(spot: SpotId): void {
+    const row = this.tools.querySelector<HTMLElement>(`[data-spot='${spot}']`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.focus({ preventScroll: true });
   }
 
   /** 今朝することに選んだ操作。1つずつ取り消せる */
@@ -260,6 +275,7 @@ export class GameScreen {
     this.frameClock.reset();
     this.checkedAt = undefined;
     this.stage.showSpots([], () => {});
+    this.stage.markSpot(null);
     this.stage.allowPeople(true);
     this.stage.describe(`昼の工場の床。${MEMBERS.length}人の動きが見えます`);
     this.showDate(view.day);
@@ -340,11 +356,11 @@ export class GameScreen {
 
   // ---- 夕方 ----
 
-  /** 金曜の夕方だけ、見立てを聞く。選ばなければ、onNext に null を渡す */
+  /** 金曜の夕方だけ、見立てを聞く。選ばなくても、そのまま進める */
   showEvening(
     view: PublicDay,
     nextLabel: string,
-    onNext: (guess: MemberId | null) => void,
+    onNext: (guess: Guess) => void,
   ): void {
     this.phase = { name: 'evening', view, script: writeScript(view, this.checkedAt) };
     this.root.dataset.phase = 'evening';
@@ -357,13 +373,13 @@ export class GameScreen {
     });
     this.stage.describe(`夕方の工場の床。今日の足あと。${spoken.join('。')}`);
     this.showTools(view.tools);
-    let guess: MemberId | null = null;
+    let guess = NO_GUESS;
     const next = primaryButton(nextLabel, () => onNext(guess));
     const { count, text } = eveningNote(view);
     const note = el('p', 'evening-note');
     note.append(el('b', '', `今日の助け合い　${count}件`), text);
     const isFriday = isGuessDay(view.day);
-    const panel = guessPanel((member) => (guess = member));
+    const panel = guessPanel((chosen) => (guess = chosen));
     this.controls.replaceChildren(
       ...(isFriday ? [panel] : []),
       next,
@@ -447,10 +463,11 @@ export class GameScreen {
   }
 
   private showBoards(boards: readonly BoardView[]): void {
-    const key = JSON.stringify(boards);
+    const isBrief = this.phase?.name === 'morning';
+    const key = JSON.stringify([isBrief, boards]);
     if (key === this.shownBoard) return;
     this.shownBoard = key;
-    this.cards.replaceChildren(...boardSections(boards));
+    this.cards.replaceChildren(...boardSections(boards, isBrief));
   }
 
   /** 記録は増えるだけなので、足りない分を足す。空を渡せば消える */

@@ -137,7 +137,7 @@ export function walk(hour: Hour): void {
           knows(state, member, block) ||
           !puzzledBy.has(block.owner) ||
           chance(rng, BALANCE.confusion.believeChance);
-        if (believes) learn(state, member, block);
+        if (believes) learn(hour, member, block, { by: 'kanban', spot: board.spot });
         else if (block.needs === member) block.overload = 'confused';
       }
     }
