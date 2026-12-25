@@ -75,4 +75,12 @@ describe('課題と2週目の出来事がある工場', () => {
     expect(answered.onTime).toBeGreaterThan(fixed.onTime);
     expect(answered.solved).toBeGreaterThanOrEqual(fixed.solved + 0.1);
   });
+
+  test('noisy：あんどんを3つ残したままでは、朝会とかんばんを足しても、解決は半分に届かない', () => {
+    const games = FACTORIES.filter((f) => f.factory.challenge === 'noisy')
+      .slice(0, 200)
+      .map((f) => play(f, { 1: STANDUP, 2: board }));
+    expectNear(rateOf(games, isOnTime), 0.545, '間に合う');
+    expectNear(rateOf(games, isSolved), 0.295, '解決');
+  });
 });

@@ -55,6 +55,8 @@ export interface Hour extends Today {
   now: Moment;
   passed: Record<MemberId, SpotId[]>;
   events: TickLog['events'];
+  /** この時間に、朝会か夕会で全員が集まった場所。会がなければ null */
+  gathered: SpotId | null;
   /** 全員が会議室でふりかえりをしている時間か。ほかのことは、すべて止まる */
   isRetro: boolean;
 }

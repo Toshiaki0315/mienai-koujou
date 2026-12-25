@@ -5,32 +5,51 @@ import { createFactory, createGame } from '../../src/sim';
 import { isSpotTool } from '../../src/sim/balance';
 import type { GameState, MorningAction, SpotId } from '../../src/sim/types';
 import { NONE, RETRO, SEEDS, STANDUP } from './helpers';
-import { board, busiestOn, expectNear, isOnTime, isSolved, moveTo, play, rateOf, type Plan } from './plays';
+import {
+  board,
+  busiestOn,
+  cardsOf,
+  expectCards,
+  expectNear,
+  isOnTime,
+  isSolved,
+  moveTo,
+  play,
+  rateOf,
+  type Plan,
+} from './plays';
 
 describe('あとから足した場', () => {
   const start = (tool: 'evening' | 'chat' | 'progress'): MorningAction => ({ type: 'place', tool });
-  const onTime = (plan: Plan) =>
-    rateOf(SEEDS.map((seed) => play(createGame(seed), plan)), isOnTime);
+  const playAll = (plan: Plan) => SEEDS.map((seed) => play(createGame(seed), plan));
+  const onTime = (plan: Plan) => rateOf(playAll(plan), isOnTime);
+  /** 間に合う割合と、終わったカードの平均を、前に測ったものと比べる。割合を返す */
+  const expectRow = (name: string, plan: Plan, measured: number, cards: number) => {
+    const games = playAll(plan);
+    expectNear(rateOf(games, isOnTime), measured, name);
+    expectCards(cardsOf(games), cards, name);
+    return rateOf(games, isOnTime);
+  };
 
   test('夕会は、朝会の代わりになる。両方開くと、手間に負ける', () => {
-    expectNear(onTime({ 1: start('evening'), 2: board }), 0.75, '夕会とかんばん');
-    expectNear(onTime({ 1: STANDUP, 2: board, 3: start('evening') }), 0.685, '良い手順に夕会');
+    expectRow('夕会とかんばん', { 1: start('evening'), 2: board }, 0.75, 17.7);
+    expectRow('良い手順に夕会', { 1: STANDUP, 2: board, 3: start('evening') }, 0.685, 17.6);
     expect(onTime({ 1: STANDUP, 2: start('evening') })).toBeLessThanOrEqual(0.07);
   });
 
   test('良い手順に足すと、チャットではかえって悪くなり、進み具合表では悪くならない', () => {
-    const good = onTime({ 1: STANDUP, 2: board });
-    const written = onTime({ 1: STANDUP, 2: board, 3: start('progress') });
-    expectNear(good, 0.865, '良い手順');
-    expectNear(written, 0.905, '良い手順に進み具合表');
+    const good = expectRow('良い手順', { 1: STANDUP, 2: board }, 0.865, 17.85);
+    const written = expectRow(
+      '良い手順に進み具合表', { 1: STANDUP, 2: board, 3: start('progress') }, 0.905, 17.9,
+    );
     expect(written).toBeGreaterThanOrEqual(good);
-    expectNear(onTime({ 1: STANDUP, 2: board, 3: start('chat') }), 0.26, '良い手順にチャット');
+    expectRow('良い手順にチャット', { 1: STANDUP, 2: board, 3: start('chat') }, 0.26, 16.8);
   });
 
   test('金曜のふりかえりは、開いても大きくは遅れない。それだけでは間に合わない', () => {
-    expectNear(onTime({ 1: STANDUP, 2: board, 5: RETRO }), 0.8, '5日目');
-    expectNear(onTime({ 1: STANDUP, 2: board, 10: RETRO }), 0.76, '10日目');
-    expectNear(onTime({ 1: STANDUP, 2: board, 5: RETRO, 10: RETRO }), 0.675, '5日目と10日目');
+    expectRow('5日目', { 1: STANDUP, 2: board, 5: RETRO }, 0.8, 17.75);
+    expectRow('10日目', { 1: STANDUP, 2: board, 10: RETRO }, 0.76, 17.75);
+    expectRow('5日目と10日目', { 1: STANDUP, 2: board, 5: RETRO, 10: RETRO }, 0.675, 17.6);
     expect(onTime({ 5: RETRO, 10: RETRO })).toBeLessThanOrEqual(0.05);
   });
 

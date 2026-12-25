@@ -172,23 +172,28 @@ describe('ふりかえりで考えること', () => {
     { 1: { type: 'place', tool: 'progress' }, 2: CHAT, 5: RETRO, 10: RETRO },
     { 1: EVENING, 5: RETRO, 6: CHAT, 7: { type: 'place', tool: 'progress' }, 10: RETRO },
   ];
+  const heldIn = (factory: GameState, plan: Record<number, MorningAction>) => {
+    const list: { before: GameState; after: GameState; note: RetroNote }[] = [];
+    let state = factory;
+    while (state.day <= BALANCE.days) {
+      const before = state;
+      state = playDay(state, plan[state.day] ?? NONE);
+      const notes = lastDay(state).ticks.flatMap(({ events }) =>
+        events.flatMap((e) => (e.type === 'retro_held' ? [e.note] : [])),
+      );
+      expect(notes).toHaveLength(plan[before.day] === RETRO ? 1 : 0);
+      if (notes[0]) list.push({ before, after: state, note: notes[0] });
+    }
+    return list;
+  };
+  const ANDON_NEARBY: MorningAction = { type: 'place', tool: 'andon', spot: 'line' };
   /** いろいろな場のある工場で、金曜にふりかえりを開いたところ */
-  const HELD = SEEDS.slice(0, 120).flatMap((seed) =>
-    PLANS.flatMap((plan) => {
-      const list: { before: GameState; after: GameState; note: RetroNote }[] = [];
-      let state = createFactory(seed);
-      while (state.day <= BALANCE.days) {
-        const before = state;
-        state = playDay(state, plan[state.day] ?? NONE);
-        const notes = lastDay(state).ticks.flatMap(({ events }) =>
-          events.flatMap((e) => (e.type === 'retro_held' ? [e.note] : [])),
-        );
-        expect(notes).toHaveLength(plan[before.day] === RETRO ? 1 : 0);
-        if (notes[0]) list.push({ before, after: state, note: notes[0] });
-      }
-      return list;
-    }),
-  );
+  const HELD = [
+    ...SEEDS.slice(0, 120).flatMap((seed) => PLANS.flatMap((plan) => heldIn(createFactory(seed), plan))),
+    ...SEEDS.slice(0, 60).flatMap((seed) =>
+      heldIn(createGame(seed), { 1: ANDON_NEARBY, 5: RETRO, 10: RETRO }),
+    ),
+  ];
   /** people だけを集めて話し合う。信頼は十分にあり、気になることを隠さない */
   const talk = (
     before: GameState,
@@ -314,7 +319,8 @@ describe('ふりかえりで考えること', () => {
         const isMine = (e: SimEvent) => {
           if (e.type === 'retro_held') return true;
           if (e.type === 'help_started') return e.owner === me || e.helper === me;
-          if (e.type === 'andon_rung' || e.type === 'chat_posted') return e.interrupted.includes(me);
+          if (e.type === 'andon_rung' || e.type === 'chat_posted')
+            return e.owner === me || e.interrupted.includes(me);
           return 'member' in e ? e.member === me : e.owner === me && e.type !== 'block_started';
         };
         const history = before.history.map((log) => ({
@@ -326,6 +332,7 @@ describe('ふりかえりで考えること', () => {
       }
     expect(said).toContain('late_news');
     expect(said).toContain('noisy');
+    expect(said).toContain('andon_unheard');
   });
 
   /** 気になることが何もない金曜。足した記録だけが、意見に出る */
@@ -347,6 +354,31 @@ describe('ふりかえりで考えること', () => {
       wish: { tool: 'standup', how: 'start' },
     });
     expect(heard({ day: 4, tick: 5 }).concern).not.toBe('late_news');
+  });
+
+  test('あんどんが届かなかったと言うのは、鳴らした本人だけ。全員に聞こえるものがあれば、言わない', () => {
+    const after = (me: MemberId, interrupted: MemberId[], ...more: SpotId[]) => {
+      const state = quietFriday([ANDON_NEARBY]);
+      state.tools.andon.push(...more.map((spot) => ({ spot })));
+      addOpenBlock(state, 'sato', 'suzuki', { noticed: true, told: true });
+      state.history = structuredClone(state.history);
+      state.history[2]!.ticks[4]!.events.push({
+        type: 'andon_rung', blockId: 'sato-test', owner: 'sato', spot: 'line', interrupted,
+      });
+      return talk(state, [me]);
+    };
+    expect(after('sato', ['takahashi'])).toEqual({
+      concern: 'andon_unheard',
+      about: null,
+      wish: { tool: 'andon', how: 'move' },
+    });
+    expect(after('takahashi', ['takahashi']).concern).not.toBe('andon_unheard');
+    expect(after('suzuki', ['takahashi']).concern).not.toBe('andon_unheard');
+    expect(after('sato', ['suzuki']).concern).not.toBe('andon_unheard');
+    expect(after('sato', ['takahashi'], 'tea').concern).not.toBe('andon_unheard');
+    // 誰に届かなかったかも、どこに動かせばよいかも言わない
+    const { issue, wish } = retroWords(after('sato', ['takahashi']));
+    for (const name of [...Object.values(SPOT_NAME), 'さん']) expect(`${issue}${wish?.text}`).not.toContain(name);
   });
 
   test('もう知っている困りごとの知らせでも、手を止めた回数に数える', () => {

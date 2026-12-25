@@ -28,10 +28,14 @@ function noticeChanceOf({ andon, chat }: GameState['tools']): number {
 
 const notices = ({ rng }: Hour, probability: number) => probability >= 1 || chance(rng, probability);
 
-/** member が、この時間に spot のそばにいるか。助け合いの最中に手伝う人は、相手の席にいる */
+/**
+ * member が、この時間に spot のそばにいるか。助け合いの最中に手伝う人は、相手の席にいる。
+ * 会のある時間は、全員が一度そこに集まる
+ */
 function isNear(hour: Hour, member: MemberId, spot: SpotId): boolean {
   const { state } = hour;
   if (isAway(state, member)) return false;
+  if (hour.gathered === spot) return true;
   const help = helpOf(state, member);
   const visits = help?.helper === member && !isAway(state, help.owner);
   return visits ? OWN_SPOT[help.owner] === spot : isAt(hour, member, spot);
@@ -55,6 +59,7 @@ function reach(
 
 /**
  * 部署の中や会議室で鳴ったあんどんは、灯りがついているあいだ、そばに来た人も気づく。
+ * 気に留めるかどうかは、そばにいる1時間ごとに決まる。長くそばにいる人ほど、気づきやすい。
  * 通りがかりに見るだけなので、手は止まらない。
  * 共用の場所のものは、音がもう全員に届いている。気に留めなかった人は、灯りも気に留めない
  */

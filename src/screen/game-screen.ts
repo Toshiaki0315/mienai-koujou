@@ -220,10 +220,9 @@ export class GameScreen {
             }
             phase.picking = isSamePick(picking, pick) ? null : pick;
             this.updateMorning();
-            // 一覧を作り直したので、いま押したボタンに戻す。選ぶのをやめたときも同じ
-            this.tools
-              .querySelector<HTMLElement>(`[data-pick='${pickKey(pick)}']`)
-              ?.focus({ preventScroll: true });
+            // 場所のボタンは床の上にあり、一覧からは遠い。選び始めたら、そこへ移す
+            if (phase.picking) this.stage.focusSpots();
+            else this.focusPick(pick);
           },
         }),
       ),
@@ -235,7 +234,7 @@ export class GameScreen {
     if (placing) this.stage.root.scrollIntoView({ block: 'nearest' });
     this.stage.markSpot(picking?.from ?? null);
     if (placing)
-      this.stage.showSpots(spotsFor(tools, placing), (spot) => add(actionAt(picking!, spot)));
+      this.stage.showSpots(placing, spotsFor(tools, placing), (spot) => add(actionAt(picking!, spot)));
     else this.stage.showPlaced(placedSpots(tools), (spot) => this.goToRow(spot));
 
     const start = primaryButton(actions.length ? 'これで始める' : 'このまま始める', () =>
@@ -244,7 +243,7 @@ export class GameScreen {
     const stopPicking = button('場所を選ぶのをやめる', () => {
       phase.picking = null;
       this.updateMorning();
-      this.focusStart();
+      this.focusPick(picking!);
     });
     // 一覧が長くても、残りの数と始めるボタンを見失わないように、ひとまとめにして画面に残す
     const bar = el('div', 'start-bar');
@@ -259,6 +258,13 @@ export class GameScreen {
       moodCalendar(view.moods, view.day),
     );
     this.render();
+  }
+
+  /** 一覧を作り直したあとで、場所を選びかけたボタンに戻す */
+  private focusPick(pick: Pick): void {
+    this.tools
+      .querySelector<HTMLElement>(`[data-pick='${pickKey(pick)}']`)
+      ?.focus({ preventScroll: true });
   }
 
   /** 床の上の場を押したら、一覧のその行へ移る */
@@ -299,7 +305,7 @@ export class GameScreen {
     this.frameClock.reset();
     this.checkedAt = undefined;
     this.addsInBulk = false;
-    this.stage.showSpots([], () => {});
+    this.stage.hideSpots();
     this.stage.markSpot(null);
     this.stage.allowPeople(true);
     this.stage.describe(`昼の工場の床。${MEMBERS.length}人の動きが見えます`);

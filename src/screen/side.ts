@@ -21,6 +21,7 @@ import {
   hourLabel,
   MEMBER_NAME,
   momentLabel,
+  rangeWords,
   retroWords,
   san,
   SPOT_NAME,
@@ -43,7 +44,7 @@ const TOOLS: readonly { id: ToolId; note: string; how: string; cost: string }[] 
   {
     id: 'andon',
     note: '困ったら、鳴らして知らせる灯り',
-    how: '困った人が、そばにいるときに鳴らします。入口、通路、給茶機なら、工場のどこにいても聞こえます。部署の中や会議室では、そこにいる人にだけ聞こえます。灯りは、解けるまでついています',
+    how: '困った人が、そばにいるときに鳴らします。入口、通路、給茶機なら、工場のどこにいても聞こえます。部署の中や会議室では、そこにいる人と、そこで開く会に集まった人にだけ伝わります。灯りは、解けるまでついています',
     cost: '鳴るたびに、気づいた人の手が止まります。動かした日は、探す時間もかかります',
   },
   {
@@ -219,6 +220,7 @@ function toolItem(
     row.dataset.spot = spot;
     row.tabIndex = -1;
     const place = el('span', '', SPOT_NAME[spot]);
+    if (id === 'andon') place.append(el('small', '', rangeWords(spot).long));
     const lit = id === 'andon' && litBy(lamps, spot);
     if (lit) place.append(el('small', 'lit', lit));
     row.append(place, verbs(picks.filter((p) => p.from === spot), '今朝置きます'));

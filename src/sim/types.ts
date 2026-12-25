@@ -165,6 +165,7 @@ export type ConcernId =
   | 'boards_differ' // ボードごとに違うことが書いてあって、迷った
   | 'noisy' // 知らせに何度も手を止められた
   | 'board_unseen' // かんばんの前を通らない
+  | 'andon_unheard' // あんどんを鳴らしても、聞きたい相手まで届かない
   | 'no_place' // 困ったのに、出す場がなかった
   | 'silent' // 困っているのに、言い出せなかった
   | 'unnoticed' // 止まっていることに、自分でも気づくのが遅れた

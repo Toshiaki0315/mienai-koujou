@@ -2,9 +2,17 @@
 
 import { describe, expect, test } from 'vitest';
 import { getResult } from '../../src/sim';
-import { BALANCE, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
+import { BALANCE, isHeardByAll, MEMBERS, OWN_SPOT } from '../../src/sim/balance';
 import type { DayLog, GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
-import { besideSeatOf, frontOf, SEAT, SPOT, standingPoint, type Point } from '../../src/screen/layout';
+import {
+  besideSeatOf,
+  frontOf,
+  heardArea,
+  SEAT,
+  SPOT,
+  standingPoint,
+  type Point,
+} from '../../src/screen/layout';
 import { advance, DAY_END, HELP_SECONDS, RETRO_SECONDS } from '../../src/screen/playback';
 import { publicDay } from '../../src/screen/public-day';
 import { boardsAt, poseAt, type DayScript } from '../../src/screen/script';
@@ -159,6 +167,19 @@ describe.each(GAMES)('%s', (_, states) => {
       });
     }
   });
+});
+
+test('あんどんの音を見せる広さは、聞こえる人のいる所と合う', () => {
+  for (const spot of SPOTS) {
+    const { x, y, w, h } = heardArea(spot);
+    const isInside = (p: Point) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    // 前に立つ人は、いつも聞こえる
+    for (const m of MEMBERS) expect(isInside(standingPoint(frontOf(spot, m))), `${spot} ${m}`).toBe(true);
+    for (const m of MEMBERS)
+      expect(isInside(SEAT[m]), `${spot} ${m}の席`).toBe(isHeardByAll(spot) || OWN_SPOT[m] === spot);
+    for (const other of SPOTS)
+      expect(isInside(SPOT[other]), `${spot} ${other}`).toBe(isHeardByAll(spot) || other === spot);
+  }
 });
 
 describe('朝会と夕会での発言', () => {

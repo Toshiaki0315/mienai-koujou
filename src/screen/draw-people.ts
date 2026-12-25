@@ -228,14 +228,15 @@ export function drawMark(
   calm: boolean,
 ): void {
   if (cue.type !== 'alert' && cue.type !== 'solved' && cue.type !== 'puzzled') return;
-  const progress = (time - cue.from) / (cue.to - cue.from);
+  const progress = calm ? 0 : (time - cue.from) / (cue.to - cue.from);
   // 少し大きく飛び出してから、もとの大きさに落ち着く
   const t = calm ? 0 : Math.min(1, (time - cue.from) / 0.07) - 1;
   const pop = 1 + 2.7 * t ** 3 + 1.7 * t ** 2;
   const members = cue.type === 'solved' ? cue.members : [cue.member];
   // 「！」は、着いたときに相手の顔に重ならないようにする
   const others = cue.type === 'solved' ? members : MEMBERS;
-  if (cue.type === 'solved' && members.length > 1) drawClap(ctx, members, poses, time - cue.from, size);
+  if (cue.type === 'solved' && members.length > 1 && !calm)
+    drawClap(ctx, members, poses, time - cue.from, size);
   for (const member of members) {
     const { point } = poses[member];
     // 2人の印が重ならないように、横に出すときは外側へ出す

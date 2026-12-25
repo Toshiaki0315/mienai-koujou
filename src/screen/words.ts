@@ -1,6 +1,6 @@
 // 画面に出すことば。人と場所の名前、時刻、詰まりの内容（SPEC.md 3章、7.8）
 
-import { BALANCE, DEPT, isSpotTool } from '../sim/balance';
+import { BALANCE, DEPT, isHeardByAll, isSpotTool } from '../sim/balance';
 import type {
   ConcernId,
   DeptId,
@@ -57,6 +57,12 @@ export const MOOD_NAME: Readonly<Record<Mood, string>> = {
 };
 
 /** 場所のない場を、始めるときとやめるときのことば */
+/** そこで鳴らしたあんどんが、どこまで聞こえるか。short は、床の上のボタンに重ねる */
+export const rangeWords = (spot: SpotId): { short: string; long: string } =>
+  isHeardByAll(spot)
+    ? { short: '工場じゅう', long: '工場のどこにいても聞こえます' }
+    : { short: 'そばだけ', long: 'そこにいる人にだけ聞こえます' };
+
 export const HABIT_VERB: Readonly<Record<HabitTool, { start: string; stop: string }>> = {
   standup: { start: '始める', stop: 'やめる' },
   evening: { start: '始める', stop: 'やめる' },
@@ -118,6 +124,7 @@ const CONCERN_WORDS: Readonly<Record<ConcernId, (about: string) => string>> = {
   boards_differ: () => 'ボードごとに書いてあることが違って、迷いました',
   noisy: () => '知らせのたびに手が止まって、なかなか作業に戻れません',
   board_unseen: () => '席を立って歩くときに、かんばんの前を通らない人がいて、書き足されたことに気づけていません',
+  andon_unheard: () => 'あんどんを鳴らしても、聞きたい相手まで、なかなか届きません',
   no_place: () => '困ったときに、それを出す場がありませんでした',
   silent: () => '困っていても、なかなか言い出せませんでした',
   unnoticed: () => '作業が止まっていることに、自分でもしばらく気づきませんでした',
@@ -131,7 +138,7 @@ const CONCERN_WORDS: Readonly<Record<ConcernId, (about: string) => string>> = {
 
 /** 今ある場を、どう変えたいか */
 const CHANGE_WORDS = {
-  move: { kanban: 'もっと通りかかる場所へ' },
+  move: { kanban: 'もっと通りかかる場所へ', andon: 'もっと聞こえる場所へ' },
   reduce: { kanban: '1枚にまとめる', andon: '数を減らす', chat: 'やめてみる' },
 } as const;
 

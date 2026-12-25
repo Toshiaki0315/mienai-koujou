@@ -122,6 +122,7 @@ export function playDay(
       now: { day, tick },
       passed: forEachMember(() => []),
       events: [],
+      gathered: null,
       isRetro: tick === BALANCE.retro.tick && state.tools.retro,
     };
     if (tick === 0) stopCutOffHelps(hour);

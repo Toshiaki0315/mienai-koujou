@@ -2,9 +2,10 @@
 
 import { box, disc, stroke, type Ctx } from './brush';
 import { COLOR } from './colors';
-import { CHAIRS, COLS, ROWS, SPOT } from './layout';
+import { CHAIRS, COLS, ROOM, ROWS, SPOT, type Rect } from './layout';
 
 export function drawRoom(ctx: Ctx): void {
+  const room = ({ x, y, w, h }: Rect, color: string) => box(ctx, x, y, w, h, color);
   box(ctx, -0.5, -0.5, COLS, ROWS, COLOR.floor);
   ctx.strokeStyle = COLOR.grid;
   ctx.lineWidth = 0.02;
@@ -13,10 +14,10 @@ export function drawRoom(ctx: Ctx): void {
   for (let y = 0; y < ROWS - 1; y++) ctx.rect(-0.5, y + 0.5, COLS, 0);
   ctx.stroke();
 
-  box(ctx, -0.5, -0.5, 4.7, 2.5, COLOR.meeting);
-  box(ctx, 8.8, -0.5, 6.7, 2.5, COLOR.lab);
-  box(ctx, -0.5, 6.35, 7.6, 3.15, COLOR.line);
-  box(ctx, 8.8, 6.35, 6.7, 3.15, COLOR.office);
+  room(ROOM.meeting, COLOR.meeting);
+  room(ROOM.lab, COLOR.lab);
+  room(ROOM.line, COLOR.line);
+  room(ROOM.itdesk, COLOR.office);
   box(ctx, -0.5, 4.5, COLS, 1.4, COLOR.corridor);
   ctx.setLineDash([0.35, 0.3]);
   for (const y of [4.5, 5.9]) stroke(ctx, [[-0.5, y], [15.5, y]], COLOR.corridorLine, 0.05);

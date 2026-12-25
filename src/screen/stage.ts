@@ -1,7 +1,7 @@
 // 工場の床と、その上に重ねる HTML（場所の名前、吹き出し、人と場所を選ぶボタン）
 
 import { forEachMember, MEMBERS } from '../sim/balance';
-import type { DeptId, MemberId, RetroNote, SpotId } from '../sim/types';
+import type { DeptId, MemberId, RetroNote, SpotId, SpotTool } from '../sim/types';
 import { WIDE, type Camera } from './camera';
 import { setWho } from './colors';
 import { button, el, prefersCalm } from './dom';
@@ -12,6 +12,7 @@ import {
   DEPT_NAME,
   ELSEWHERE,
   MEMBER_NAME,
+  rangeWords,
   retroWords,
   san,
   SPOT_NAME,
@@ -120,16 +121,29 @@ export class Stage {
     }
   }
 
-  /** 場を置く場所のボタンを出す。選べない場所には出さない */
-  showSpots(spots: readonly SpotId[], onPick: (spot: SpotId) => void): void {
+  /** 場を置く場所のボタンを出す。選べない場所には出さない。あんどんなら、どこまで聞こえるかを添える */
+  showSpots(tool: SpotTool, spots: readonly SpotId[], onPick: (spot: SpotId) => void): void {
     this.spots.replaceChildren(
       ...spots.map((spot) => {
         const node = button('', () => onPick(spot));
         place(node, SPOT[spot]);
-        node.setAttribute('aria-label', `${SPOT_NAME[spot]}に置く`);
+        const range = tool === 'andon' ? rangeWords(spot) : null;
+        if (range) node.append(el('small', '', range.short));
+        node.classList.toggle('name-below', isNameBelow(spot));
+        node.setAttribute('aria-label', `${SPOT_NAME[spot]}に置く${range ? `。${range.long}` : ''}`);
         return node;
       }),
     );
+  }
+
+  /** 場所のボタンを、すべて消す */
+  hideSpots(): void {
+    this.spots.replaceChildren();
+  }
+
+  /** 場所を選ぶボタンの1つめへ、キーボードの位置を移す */
+  focusSpots(): void {
+    this.spots.querySelector('button')?.focus({ preventScroll: true });
   }
 
   /** 置いてある場を、床の上で押せるようにする。押すと、一覧のその行へ移る */
@@ -255,6 +269,9 @@ function sharedBubble(words: string, members: readonly MemberId[]): HTMLElement 
   return bubble;
 }
 
+/** 場所の名前を、下に出すか。下の列では、廊下から来る人に重ならないように下へ出す */
+const isNameBelow = (spot: SpotId) => SPOT[spot].y > 5;
+
 function place(node: HTMLElement, { x, y }: Point): void {
   node.style.left = `${((x + 0.5) / COLS) * 100}%`;
   node.style.top = `${((y + 0.5) / ROWS) * 100}%`;
@@ -268,7 +285,7 @@ function nameLabels(seatNames: Readonly<Record<MemberId, HTMLElement>>): HTMLEle
   };
   const add = (point: Point, text: string, kind: string) => put(el('span', kind, text), point);
   for (const [spot, { x, y }] of Object.entries(SPOT))
-    add({ x, y: y > 5 ? y + 0.68 : y - 0.67 }, SPOT_NAME[spot as SpotId], 'spot');
+    add({ x, y: y + (isNameBelow(spot as SpotId) ? 0.68 : -0.67) }, SPOT_NAME[spot as SpotId], 'spot');
   for (const [dept, point] of Object.entries(DEPT_LABEL))
     add(point, DEPT_NAME[dept as DeptId], 'dept');
   // 上の列では机が人の後ろにあるので、名前はその上に出す

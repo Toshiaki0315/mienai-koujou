@@ -363,6 +363,25 @@ h2:focus-visible {
   border: 0;
 }
 
+/* あんどんを置く前に、どこまで聞こえるかを添える。場所の名前の反対側に出し、光っている枠を隠さない */
+.spots button small {
+  position: absolute;
+  top: calc(50% + 2.7cqw);
+  padding: 0 0.25em;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: max(10px, 1.3cqw);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.spots .name-below small {
+  top: auto;
+  bottom: calc(50% + 2.7cqw);
+}
+
 /* 置いてある場。ふだんは床の絵だけを見せ、触れたときに枠を出す */
 .spots .placed-here::before {
   border-color: transparent;
@@ -795,7 +814,7 @@ section.retro-note h2 {
   outline: none;
 }
 
-.placed .lit {
+.placed small {
   display: block;
   color: var(--ink-soft);
 }

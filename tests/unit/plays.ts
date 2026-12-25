@@ -58,6 +58,13 @@ export const isOnTime = (state: GameState) => getResult(state).onTime;
 export const isSolved = (state: GameState) =>
   goalsOf(reviewWeek(state, 2), state.factory.challenge).every((goal) => goal.met);
 
+export const cardsOf = (games: readonly GameState[]) =>
+  games.reduce((sum, game) => sum + getResult(game).cardsDone, 0) / games.length;
+
+/** 終わったカードの平均が、前に測ったものから0.3枚を超えてずれていないか */
+export const expectCards = (mean: number, measured: number, what: string) =>
+  expect(Math.abs(mean - measured), `${what}：${mean}枚（前は ${measured}枚）`).toBeLessThanOrEqual(0.3);
+
 /** 前に測った割合から、7ポイントを超えてずれていないか。ずれたら、規則の読み違いを疑う（SPEC.md 6章） */
 export const expectNear = (rate: number, measured: number, what: string) =>
   expect(Math.abs(rate - measured), `${what}：${rate}（前は ${measured}）`).toBeLessThanOrEqual(0.0701);

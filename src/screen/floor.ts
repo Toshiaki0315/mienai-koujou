@@ -7,9 +7,17 @@ import { MAX_ZOOM } from './camera';
 import { COLOR } from './colors';
 import { drawKnot, drawMark, drawPerson, drawTrail, gestureOf } from './draw-people';
 import { drawRoom } from './draw-room';
-import { deskY, drawAndon, drawBoard, drawDesk, drawFootprints } from './draw-things';
+import {
+  deskY,
+  drawAndon,
+  drawBoard,
+  drawDesk,
+  drawFootprints,
+  drawSound,
+  lampPoint,
+} from './draw-things';
 import type { BoardView, Footprints } from './evening';
-import { COLS, ROWS, SPOT } from './layout';
+import { COLS, ROWS } from './layout';
 import type { Lamp } from './public-day';
 import type { Cue, Focus, Knot, Pose, Trail } from './script';
 
@@ -57,7 +65,7 @@ export class Floor {
     drawRoom(ctx);
   }
 
-  /** calm なら、揺れたり跳ねたりさせない。どこにいて、何が起きたかは、同じように見せる */
+  /** calm なら、揺れたり、跳ねたり、広がったりさせない。どこにいて、何が起きたかは、同じように見せる */
   draw(scene: Scene, calm = false): void {
     // 画面に出た直後は、まだ大きさが決まっていない。決まったときに、もう一度呼ばれる
     if (this.background.width === 0 || this.background.height === 0) return;
@@ -66,17 +74,16 @@ export class Floor {
     ctx.drawImage(this.background, 0, 0);
     this.useCells(ctx);
     if (scene.footprints) drawFootprints(ctx, scene.footprints, this.printSize());
+    const andons = scene.andon.map((spot) => ({
+      spot,
+      at: lampPoint(spot, scene.boards.some((b) => b.spot === spot)),
+      ring: scene.cues.find((c) => c.type === 'ring' && c.spot === spot),
+    }));
+    for (const { spot, at, ring } of andons)
+      if (ring) drawSound(ctx, spot, at, (scene.time - ring.from) / (ring.to - ring.from), calm);
     for (const board of scene.boards) drawBoard(ctx, board, scene.andon.includes(board.spot));
-    for (const spot of scene.andon) {
-      const ring = scene.cues.find((c) => c.type === 'ring' && c.spot === spot);
-      const progress = ring ? (scene.time - ring.from) / (ring.to - ring.from) : null;
-      drawAndon(ctx, SPOT[spot], {
-        ringing: progress,
-        isLit: scene.lamps.some((l) => l.spot === spot),
-        isLoud: isHeardByAll(spot),
-        hasBoard: scene.boards.some((b) => b.spot === spot),
-      });
-    }
+    for (const { spot, at, ring } of andons)
+      drawAndon(ctx, at, Boolean(ring) || scene.lamps.some((l) => l.spot === spot), isHeardByAll(spot));
 
     const { poses, focus, trails, knots } = scene;
     const size = this.personSize();

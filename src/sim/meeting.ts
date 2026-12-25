@@ -31,6 +31,7 @@ export function holdMeeting(hour: Hour, kind: 'standup' | 'evening'): void {
   const [board] = state.tools.kanban;
   const spot = board?.spot ?? 'meeting';
   const present = presentMembers(state);
+  hour.gathered = spot;
   let issues = 0;
 
   for (const member of present) {

@@ -3,7 +3,7 @@
 // ほかの人の実態も、どこに置けばよいかも、ここでは見ない。
 // 人から聞いたことや、見たときの札の様子は、そのときの記録（help_started、seen）から取る
 
-import { BALANCE, isSpotTool, MEMBERS, OWN_SPOT } from './balance';
+import { BALANCE, isHeardByAll, isSpotTool, MEMBERS, OWN_SPOT } from './balance';
 import { isAway } from './factory';
 import { chance, type Hour } from './hour';
 import { honestyAt } from './trust';
@@ -108,6 +108,25 @@ const CONCERNS: Readonly<Record<ConcernId, (speaker: Speaker) => Concern | null>
       walks.length >= RULES.walksToTell &&
       !walks.includes(true);
     return isOff ? { wishes: [{ tool: 'kanban', how: 'move' }] } : null;
+  },
+
+  /**
+   * 部署の中か会議室のあんどんを鳴らしたのに、聞きたい相手が顔を上げなかった。
+   * 全員に聞こえるあんどんがあるか、鳴らしたものをもう動かしたなら、言わない
+   */
+  andon_unheard(speaker) {
+    const { blocks, tools } = speaker.hour.state;
+    const spots = tools.andon.map((a) => a.spot);
+    const isUnheard = find(speaker, 'andon_rung').some(
+      ({ owner, blockId, spot, interrupted, at }) =>
+        owner === speaker.me &&
+        isRecent(speaker, at) &&
+        spots.includes(spot) &&
+        !interrupted.includes(blocks.find((b) => b.id === blockId)!.needs),
+    );
+    return isUnheard && !spots.some(isHeardByAll)
+      ? { wishes: [{ tool: 'andon', how: 'move' }] }
+      : null;
   },
 
   /** 困ったのに、出す場がなかった */
@@ -219,7 +238,7 @@ function opinionsOf(speaker: Speaker): Opinion[] {
   return ready.length ? ready : all;
 }
 
-/** いちばん多くの人が挙げたもの。同じ人数なら、先に並んでいるもの */
+/** いちばん多くの人が挙げたもの。同じ人数なら、先に並んでいるもの。場なら、MEMBERS の順で先の人が挙げたもの */
 function mostCommon<T, K>(list: readonly T[], keyOf: (item: T) => K): K {
   const counts = new Map<K, number>();
   for (const item of list) counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);

@@ -6,7 +6,7 @@ import { box, disc, stroke, type Ctx } from './brush';
 import { COLOR, MEMBER_COLOR } from './colors';
 import type { BoardView, Footprints } from './evening';
 import type { Scene } from './floor';
-import { footprintPoint, SEAT, SPOT, type Point } from './layout';
+import { footprintPoint, heardArea, SEAT, SPOT, type Point } from './layout';
 
 export const deskY = (member: MemberId) => SEAT[member].y + (SEAT[member].y > 5 ? 0.62 : -0.62);
 
@@ -66,38 +66,57 @@ export function drawFootprints(ctx: Ctx, footprints: Footprints, size: number): 
       }
 }
 
-/** 音の輪が広がる大きさ（マス）。工場じゅうに聞こえるか、そばの人にだけ聞こえるか */
-const RING_SIZE = { loud: 15, near: 2.6 };
+/**
+ * あんどんの音。聞こえる広さ（工場じゅうか、その部屋の中）をうすく照らし、輪をその中だけに広げる。
+ * ringing は、鳴り始めてから鳴り終わるまで（0 から 1）。calm なら、輪は動かさず、広さを枠で示す
+ */
+export function drawSound(ctx: Ctx, spot: SpotId, from: Point, ringing: number, calm: boolean): void {
+  const { x, y, w, h } = heardArea(spot);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  const strength = calm ? 0.7 : 1 - ringing;
+  ctx.globalAlpha = strength * 0.22;
+  box(ctx, x, y, w, h, COLOR.lamp);
+  ctx.globalAlpha = strength;
+  ctx.strokeStyle = COLOR.lamp;
+  if (calm) {
+    ctx.lineWidth = 0.2;
+    ctx.strokeRect(x, y, w, h);
+  } else {
+    ctx.lineWidth = 0.09;
+    // いちばん遠い隅まで届かせる
+    const reach = Math.hypot(Math.max(from.x - x, x + w - from.x), Math.max(from.y - y, y + h - from.y));
+    for (const delay of [0, 0.3]) {
+      ctx.beginPath();
+      ctx.arc(from.x, from.y, 0.3 + Math.max(0, ringing - delay) * reach, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 
-/** あんどん。ringing は、鳴り始めてから鳴り終わるまで（0 から 1）。鳴ったあとも、解けるまで灯りがつく */
-export function drawAndon(
-  ctx: Ctx,
-  at: Point,
-  { ringing, isLit, isLoud, hasBoard }: {
-    ringing: number | null;
-    isLit: boolean;
-    isLoud: boolean;
-    hasBoard: boolean;
-  },
-): void {
-  const x = at.x + (hasBoard ? 0.62 : 0);
-  const isOn = isLit || ringing !== null;
+/** あんどんの灯りの位置。同じ場所にかんばんがあれば、その横に立てる */
+export const lampPoint = (spot: SpotId, hasBoard: boolean): Point => ({
+  x: SPOT[spot].x + (hasBoard ? 0.62 : 0),
+  y: SPOT[spot].y - 0.36,
+});
+
+/** あんどん。鳴っているあいだと、鳴ったあと解けるまで、灯りがつく。横の線の数で、工場じゅうに聞こえるものを見分ける */
+export function drawAndon(ctx: Ctx, { x, y }: Point, isOn: boolean, isLoud: boolean): void {
   if (isOn) {
     ctx.globalAlpha = 0.28;
-    disc(ctx, x, at.y - 0.36, 0.46, COLOR.lamp);
+    disc(ctx, x, y, 0.46, COLOR.lamp);
     ctx.globalAlpha = 1;
   }
-  stroke(ctx, [[x, at.y + 0.4], [x, at.y - 0.2]], COLOR.ink, 0.08);
-  box(ctx, x - 0.16, at.y - 0.55, 0.32, 0.38, isOn ? COLOR.lamp : COLOR.lampOff, 0.08);
-  if (ringing === null) return;
-  ctx.globalAlpha = 1 - ringing;
-  for (const delay of [0, 0.3]) {
-    ctx.strokeStyle = COLOR.lamp;
-    ctx.lineWidth = 0.09;
+  stroke(ctx, [[x, y + 0.76], [x, y + 0.16]], COLOR.ink, 0.08);
+  box(ctx, x - 0.16, y - 0.19, 0.32, 0.38, isOn ? COLOR.lamp : COLOR.lampOff, 0.08);
+  ctx.strokeStyle = COLOR.ink;
+  ctx.lineWidth = 0.05;
+  for (const radius of isLoud ? [0.28, 0.4] : [0.28]) {
     ctx.beginPath();
-    const size = RING_SIZE[isLoud ? 'loud' : 'near'];
-    ctx.arc(x, at.y - 0.36, 0.3 + Math.max(0, ringing - delay) * size, 0, Math.PI * 2);
+    ctx.arc(x, y, radius, -0.7, 0.7);
     ctx.stroke();
   }
-  ctx.globalAlpha = 1;
 }

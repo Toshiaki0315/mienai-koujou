@@ -1,6 +1,6 @@
 // 工場の床の配置と、道順（SPEC.md 7.2）。単位はマス。列と行の番号が、そのマスの中心を指す。
 
-import { DEPT, MEMBERS } from '../sim/balance';
+import { DEPT, isHeardByAll, MEMBERS } from '../sim/balance';
 import type { DeptId, MemberId, SpotId } from '../sim/types';
 
 export const COLS = 16;
@@ -37,6 +37,25 @@ export const SPOT: Readonly<Record<SpotId, Point>> = {
   lab: { x: 14, y: 1 },
   meeting: { x: 2.4, y: 1 },
 };
+
+export interface Rect extends Point {
+  w: number;
+  h: number;
+}
+
+const FLOOR: Rect = { x: -0.5, y: -0.5, w: COLS, h: ROWS };
+
+/** 部屋の広さ。置く場所で表す。共用の場所には、部屋がない */
+export const ROOM = {
+  meeting: { x: -0.5, y: -0.5, w: 4.7, h: 2.5 },
+  lab: { x: 8.8, y: -0.5, w: 6.7, h: 2.5 },
+  line: { x: -0.5, y: 6.35, w: 7.6, h: 3.15 },
+  itdesk: { x: 8.8, y: 6.35, w: 6.7, h: 3.15 },
+} as const satisfies Partial<Record<SpotId, Rect>>;
+
+/** そこで鳴らしたあんどんが聞こえる広さ。工場じゅうか、その部屋の中 */
+export const heardArea = (spot: SpotId): Rect =>
+  !isHeardByAll(spot) && spot in ROOM ? ROOM[spot as keyof typeof ROOM] : FLOOR;
 
 /** 場所のボタンと、足あとを読み上げる順。上の列から、左から順 */
 export const ALL_SPOTS: readonly SpotId[] = [

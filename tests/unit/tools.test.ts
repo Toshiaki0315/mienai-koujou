@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { playDay } from '../../src/sim';
 import { BALANCE, MEMBERS, OWN_SPOT, SHARED_SPOTS } from '../../src/sim/balance';
-import type { GameState, MemberId, MorningAction, SpotId } from '../../src/sim/types';
+import type { GameState, MemberId, MorningAction, SpotId, TickLog } from '../../src/sim/types';
 import {
   addOpenBlock,
   blankBoard,
@@ -245,6 +245,44 @@ describe('あんどん', () => {
       expect(stopped).toBeCloseTo(ringsIn(state)[0]!.interrupted.length * 0.25);
     }
     expect(later).toBeGreaterThan(20);
+  });
+
+  test('会で集まった人は、前を通らなくても、そこの灯りに気づく。ほかの場所で集まれば、気づかない', () => {
+    /** 佐藤さんが前の日に会議室で鳴らし、灯りがついたままの朝。朝会で言い出せなければ、灯りだけが手がかりになる */
+    const morning = (seed: number, ...boards: SpotId[]) => {
+      const state = troubled(seed, 'meeting');
+      state.members.sato.trust = 20;
+      Object.assign(state.blocks[0]!, { lamps: ['meeting'], told: true, overload: 'unheard' });
+      state.tools.standup = true;
+      state.tools.kanban = boards.map((spot) => blankBoard(spot));
+      return lastDay(playDay(state, NONE)).ticks[0]!;
+    };
+    const isSaid = ({ events }: TickLog) => events.some((e) => e.type === 'said_at_standup');
+    const quiet = SEEDS.map((seed) => morning(seed)).filter((t) => !isSaid(t));
+    expect(quiet.length).toBeGreaterThan(20);
+    for (const { events, members } of quiet) {
+      const seen = events.flatMap((e) => (e.type === 'learned' && e.by === 'andon' ? [e.member] : []));
+      expect(seen).toEqual(MEMBERS.filter((m) => m !== 'sato'));
+      expect(MEMBERS.flatMap((m) => members[m].passed)).toEqual([]);
+      expect(events.some((e) => e.type === 'help_started' && e.helper === 'suzuki')).toBe(true);
+    }
+    for (const { events } of SEEDS.map((seed) => morning(seed, 'tea')).filter((t) => !isSaid(t)))
+      expect(events.some((e) => e.type === 'learned')).toBe(false);
+  });
+
+  test('部署の中で会を開いた時間に鳴らすと、集まった全員に聞こえる', () => {
+    let rang = 0;
+    for (const seed of SEEDS) {
+      const state = troubled(seed, 'line');
+      state.tools.standup = true;
+      state.tools.kanban = [blankBoard('line')];
+      for (const e of lastDay(playDay(state, NONE)).ticks[0]!.events) {
+        if (e.type !== 'andon_rung') continue;
+        rang++;
+        expect(e.interrupted).toEqual(MEMBERS.filter((m) => m !== 'sato'));
+      }
+    }
+    expect(rang).toBeGreaterThan(20);
   });
 
   test('助けが来なければ、次の日に、全員に聞こえるあんどんを鳴らせる', () => {
